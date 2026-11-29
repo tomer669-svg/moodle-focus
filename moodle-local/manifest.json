@@ -1,15 +1,17 @@
 {
   "manifest_version": 3,
   "name": "Moodle Focus – Colman",
-  "version": "0.4.6",
+  "version": "0.4.6.1",
   "description": "Personal Moodle dashboard, course navigation and popup for Colman.",
   "content_scripts": [
     {
       "matches": [
         "https://moodle.colman.ac.il/my/*",
-        "https://moodle.colman.ac.il/course/view.php*"
+        "https://moodle.colman.ac.il/course/view.php*",
+        "https://moodle.colman.ac.il/my"
       ],
       "js": [
+        "focus-utils.js",
         "study-core.js",
         "course-view.js",
         "content.js"
@@ -29,6 +31,7 @@
         "https://moodle.colman.ac.il/mod/assign/view.php*"
       ],
       "js": [
+        "focus-utils.js",
         "study-core.js",
         "reader.js",
         "collector.js",

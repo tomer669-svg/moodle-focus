@@ -1,5 +1,5 @@
 'use strict';
-importScripts('updates.js','study-core.js','study-notify.js');
+importScripts('focus-utils.js','updates.js','study-core.js','study-notify.js');
 MFGitHubUpdate.setupWorker();
 const HOME='https://moodle.colman.ac.il/my/',ORIGIN='https://moodle.colman.ac.il';
 const STATE='mfSyncState41',CACHE='mfPopupCache4',ALARM='mfAutoSync41';

@@ -1,6 +1,6 @@
 'use strict';
 const ORIGIN='https://moodle.colman.ac.il', HOME=ORIGIN+'/my/';
-const clean=s=>(s||'').replace(/\s+/g,' ').trim();
+const clean=globalThis.MFFocus47.clean;
 const txt=n=>clean(n?.textContent); const visible=n=>n.getClientRects().length>0&&getComputedStyle(n).visibility!=='hidden';
 function urlOf(a,base=HOME){try{const u=new URL(a.getAttribute('href'),base);return ['http:','https:'].includes(u.protocol)?u:null}catch{return null}}
 const courseId=u=>u?.pathname==='/course/view.php'&&/^\d+$/.test(u.searchParams.get('id')||'')?u.searchParams.get('id'):null;
@@ -60,7 +60,7 @@ function eventsFor(c,items){return items.filter(x=>x.cid===c.id||(!x.cid&&c.titl
 function mergeInfo(c,items){const related=eventsFor(c,items);const index=c.info?.assignments||[];const byHref=new Map(index.map(x=>[x.href,x]));for(const x of related.filter(x=>x.type==='assign'))if(!byHref.has(x.href))byHref.set(x.href,x);return {next:sortEvents([...byHref.values()])[0],exam:sortEvents([...related.filter(x=>x.exam),...(c.info?.exams||[])])[0]}}
 const palette=['#B42318','#175CD3','#087E70','#7C3AED','#B45309','#BE185D','#397D28','#0E7490','#6D4C41','#4F46A5','#9D174D','#546E7A','#A16207','#047857','#9333EA','#C2410C'];
 function courseColors(courses){const used=new Set(), result=new Map();for(const c of [...courses].sort((a,b)=>Number(a.id)-Number(b.id))){let h=0;for(const ch of c.id)h=(h*31+ch.charCodeAt(0))>>>0;let i=h%palette.length;for(let k=0;k<palette.length&&used.has(i);k++)i=(i+1)%palette.length;used.add(i);result.set(c.id,palette[i]);}return result}
-function shortTitle(title){return title.replace(/^שם הקורס\s*[:–-]?\s*/,'').replace(/^20\d{2}\s*(?:שנתי|[אב](?=\s))?\s*/,'').trim()||title}
+function shortTitle(title){return globalThis.MFFocus47.shortTitle(title)}
 
 // Read explicit status fields only. Never parse submission files, feedback, or grades.
 function assignmentKey(href){try{const u=new URL(href,HOME);if(u.origin===ORIGIN&&u.pathname==='/mod/assign/view.php'&&/^\d+$/.test(u.searchParams.get('id')||''))return ORIGIN+u.pathname+'?id='+u.searchParams.get('id')}catch{}return null}
