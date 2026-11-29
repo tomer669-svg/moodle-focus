@@ -22,7 +22,8 @@ async function collect42({doc=null,previous=null,notify=()=>{},signal:outerSigna
   async function scanCourse(){while(queue.length&&!signal.aborted){const c=queue.shift();try{const d=await readDoc(c.href,signal);const found=assignmentCandidates(d,c.href);const by=new Map(found.map(a=>[a.href,a]));let indexOK=false;try{const u=ORIGIN+'/mod/assign/index.php?id='+encodeURIComponent(c.id);const idx=await readDoc(u,signal);for(const a of assignmentIndex(idx,u))by.set(a.href,combineAssignment(by.get(a.href),a));indexOK=true}catch(e){if(e instanceof AuthRequired)throw e;failed++}
     // Keep previously known assignments on partial scans, but label them stale.
     if(!indexOK){for(const a of oldCourses.find(x=>x.id===c.id)?.info?.assignments||[]){const href=assignmentKey(a.href);if(href&&!by.has(href))by.set(href,{...a,href,stale:true})}}
-    c.info={tracked:tracked(d),assignments:[...by.values()],exams:explicitExam(d,c.href),assignmentRead:indexOK,assignmentFailed:!indexOK};
+    const resources=MFStudy46.indexSections(courseSections(d,c.href),c.id),oldResources=oldCourses.find(x=>x.id===c.id)?.info?.resources||[];
+    c.info={tracked:tracked(d),assignments:[...by.values()],exams:explicitExam(d,c.href),assignmentRead:indexOK,assignmentFailed:!indexOK,resources:resources.length?resources:oldResources,resourceStale:!resources.length&&oldResources.length>0};
     for(const a of c.info.assignments)detailQueue.push({c,a});
    }catch(e){if(e instanceof AuthRequired){expired=true;controller.abort()}c.info={error:true};failed++}finished++;await send()}}
   await Promise.all([scanCourse(),scanCourse(),scanCourse()]);if(expired)return {phase:'auth'};if(queue.length){failed+=queue.length;for(const c of queue)c.info={error:true};}
