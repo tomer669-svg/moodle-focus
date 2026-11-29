@@ -1,0 +1,66 @@
+{
+  "manifest_version": 3,
+  "name": "Moodle Focus – Colman",
+  "version": "0.4.4",
+  "description": "Personal Moodle dashboard, course navigation and popup for Colman.",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://moodle.colman.ac.il/my/*",
+        "https://moodle.colman.ac.il/course/view.php*"
+      ],
+      "js": [
+        "course-view.js",
+        "content.js"
+      ],
+      "css": [
+        "style.css",
+        "course-view.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://moodle.colman.ac.il/my/*",
+        "https://moodle.colman.ac.il/my",
+        "https://moodle.colman.ac.il/course/view.php*",
+        "https://moodle.colman.ac.il/mod/assign/view.php*"
+      ],
+      "js": [
+        "reader.js",
+        "collector.js",
+        "sync-content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "permissions": [
+    "storage",
+    "alarms",
+    "offscreen"
+  ],
+  "host_permissions": [
+    "https://moodle.colman.ac.il/*",
+    "https://raw.githubusercontent.com/*"
+  ],
+  "action": {
+    "default_title": "Moodle Focus",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "minimum_chrome_version": "116"
+}
