@@ -19,9 +19,17 @@ function decode(input){
  return value;
 }
 const clean=input=>decode(input).replace(/\s+/g,' ').trim();
-const shortTitle=input=>{const title=clean(input);return title.replace(/^שם הקורס\s*[:–-]?\s*/,'').replace(/^20\d{2}\s*(?:שנתי|[אב](?=\s))?\s*/,'').trim()||title};
+function courseTitle(input){
+ const title=clean(input), compare=s=>s.normalize('NFKC').replace(/[\u200e\u200f]/g,'').replace(/[‘’׳]/g,"'").replace(/[“”״]/g,'"').replace(/\s+/g,' ').trim().toLocaleLowerCase();
+ for(const m of title.matchAll(/\s+20\d{2}\s+(?:(?:שנתי|סמסטר\s*[אבג]|[אבג])(?:['׳])?\s+)?/g)){
+  const left=title.slice(0,m.index).trim(),right=title.slice(m.index+m[0].length).trim();
+  if(left.length>=4&&compare(left)===compare(right))return left;
+ }
+ return title;
+}
+const shortTitle=input=>{const title=courseTitle(input);return title.replace(/^שם הקורס\s*[:–-]?\s*/,'').replace(/^20\d{2}\s*(?:שנתי|[אב](?=\s))?\s*/,'').trim()||title};
 function enabled(values){return typeof values?.[MODE]==='boolean'?values[MODE]:values?.[LEGACY]?.enabled===true}
-const setEnabled=value=>chrome.storage.local.set({[MODE]:value===true});
+const setEnabled=value=>(globalThis.MFPlatform||chrome).storage.local.set({[MODE]:value===true});
 function homePath(path){return /^\/my\/?$/.test(path)||path==='/my/courses.php'}
-globalThis.MFFocus47={MODE,LEGACY,decode,clean,shortTitle,enabled,setEnabled,homePath};
+globalThis.MFFocus47={MODE,LEGACY,decode,clean,courseTitle,shortTitle,enabled,setEnabled,homePath};
 })();

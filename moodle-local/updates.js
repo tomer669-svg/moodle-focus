@@ -2,8 +2,8 @@
 // Check only a fixed public manifest. No remote code, Moodle data, or credentials.
 (() => {
   const KEY='mfGitHubUpdate44';
-  const REMOTE='https://raw.githubusercontent.com/tomer669-svg/moodle-focus/beta-4.6/moodle-local/manifest.json';
-  const PROJECT='https://github.com/tomer669-svg/moodle-focus/tree/beta-4.6';
+  const REMOTE='https://raw.githubusercontent.com/tomer669-svg/moodle-focus/beta-4.7/moodle-local/manifest.json';
+  const PROJECT='https://github.com/tomer669-svg/moodle-focus/tree/beta-4.7';
   const ALARM='mfGitHubUpdate44';
   const INTERVAL=6*60*60*1000;
   const parts=v=>typeof v==='string'&&/^\d{1,5}(\.\d{1,5}){0,3}$/.test(v)?v.split('.').map(Number):null;

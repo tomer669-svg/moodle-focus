@@ -16,10 +16,10 @@ let themeQueue=Promise.resolve();
 function saveColor(id,value){
  if(!validColor(value)||(id!==null&&!/^\d+$/.test(String(id))))return Promise.reject(new Error('Invalid color'));
  const task=themeQueue.catch(()=>{}).then(async()=>{
-  const x=(await chrome.storage.local.get(THEME_KEY))[THEME_KEY]||{};
+  const x=(await (globalThis.MFPlatform||chrome).storage.local.get(THEME_KEY))[THEME_KEY]||{};
   const next={background:validColor(x.background)?x.background:'#F6F6FA',colors:{...x.colors}};
   if(id===null)next.background=value;else next.colors[String(id)]=value;
-  await chrome.storage.local.set({[THEME_KEY]:next});return next;
+  await (globalThis.MFPlatform||chrome).storage.local.set({[THEME_KEY]:next});return next;
  });
  themeQueue=task;return task;
 }
