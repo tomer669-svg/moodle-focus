@@ -9,12 +9,25 @@ let draft = null;
 
 function freshDraft() {
   const saved = imported();
-  return {account: account(), text: '', preview: null, selected: new Set(), semester: '',
+  return {account: account(), text: '', preview: null, selected: new Set(), revision: 0, sourceNote: '',
     startDate: saved.startDate || S.dayKey(new Date()), endDate: saved.endDate || '', label: saved.label || ''};
 }
 function currentDraft() {
   if (!draft || draft.account !== account()) draft = freshDraft();
   return draft;
+}
+function invalidate(data) {
+  data.revision++;
+  data.preview = null;
+  data.selected = new Set();
+  data.sourceNote = '';
+}
+function acceptPreview(data, result) {
+  data.preview = result;
+  // Several export labels can belong to different terms. Selection must be
+  // explicit before applying one date range to all imported lessons.
+  const semesters = new Set(result.lessons.map(lesson => lesson.semester));
+  data.selected = new Set(semesters.size > 1 ? [] : result.lessons.map(lesson => lesson.id));
 }
 function field(label, type, value) {
   const wrap = nodes('label', 'study-field');
@@ -82,17 +95,18 @@ function firstDay(data) {
 function renderImport() {
   const data = currentDraft();
   const p = panel('ייבוא מערכת שעות ממידע־נט');
-  p.append(nodes('p', '', 'העתק את טבלת מערכת השעות, כולל שורת הכותרות, מהאתר או מאקסל. אפשר גם לבחור קובץ CSV או TSV.'),
+  p.append(nodes('p', '', 'בחר את קובץ האקסל (XLSX) שהורדת ממידע־נט. אפשר גם להדביק טבלה עם כותרות או לבחור קובץ CSV / TSV.'),
     nodes('p', 'muted', 'השיעורים יופיעו בבית, במערכת השעות ובלוח השנה. הייבוא נשמר במחשב ומשויך לחשבון Moodle הנוכחי.'),
-    nodes('p', 'muted', 'קובצי Excel ‏(XLS/XLSX): פתח את הקובץ באקסל והעתק את התאים לכאן, או שמור כ־CSV UTF-8.'));
+    nodes('p', 'muted', 'לקובצי XLS ישנים: פתח באקסל ושמור כ־XLSX, או העתק את התאים והדבק כאן.'));
   const controls = nodes('div', 'quick');
   if (!globalThis.MF_DEMO) controls.append(b('פתיחת מידע־נט', () => (globalThis.MFPlatform || chrome).tabs.create({url: portal})));
   controls.append(b('טען טבלת דוגמה', () => {
+    invalidate(data);
     data.text = example();
     data.label = 'מערכת לדוגמה';
     const end = new Date(); end.setDate(end.getDate() + 90);
     data.startDate = S.dayKey(new Date()); data.endDate = S.dayKey(end);
-    try { data.preview = globalThis.MFMidanetImport.parse(data.text); data.selected = new Set(data.preview.lessons.map(x => x.id)); data.semester = ''; render(); }
+    try { acceptPreview(data, globalThis.MFMidanetImport.parse(data.text)); render(); }
     catch (error) { status(error.message, 'warn'); }
   }));
   p.append(controls);
@@ -111,37 +125,65 @@ function renderImport() {
   source.readOnly = !!globalThis.MF_DEMO;
   sourceLabel.append(source); p.append(sourceLabel);
   const error = nodes('p', 'study-error'); error.setAttribute('role', 'alert');
+  const sourceNote = nodes('p', 'muted'); sourceNote.setAttribute('role', 'status'); sourceNote.textContent = data.sourceNote;
   const previewHost = nodes('div', 'midanet-preview-host');
   const file = nodes('input', 'study-input');
-  file.type = 'file'; file.accept = '.csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain';
+  file.type = 'file'; file.accept = '.xlsx,.csv,.tsv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/tab-separated-values,text/plain';
   file.setAttribute('aria-label', 'בחירת קובץ מערכת שעות'); file.hidden = true;
-  const choose = b('בחירת קובץ CSV / TSV', () => file.click()); choose.disabled = !!globalThis.MF_DEMO;
+  const choose = b('בחירת קובץ Excel / CSV / TSV', () => file.click()); choose.disabled = !!globalThis.MF_DEMO;
   const preview = b('הצגת תצוגה מקדימה', () => {
     error.textContent = '';
+    invalidate(data); sourceNote.textContent = '';
     try {
       if (data.account !== account()) throw Error('החשבון השתנה. פתח שוב את הייבוא.');
-      data.preview = globalThis.MFMidanetImport.parse(data.text);
-      data.selected = new Set(data.preview.lessons.map(x => x.id)); data.semester = '';
+      acceptPreview(data, globalThis.MFMidanetImport.parse(data.text));
       drawPreview(previewHost, data);
       previewHost.scrollIntoView({block: 'start', behavior: 'smooth'});
     } catch (err) { data.preview = null; previewHost.replaceChildren(); error.textContent = err.message || 'לא ניתן לקרוא את הטבלה.'; }
   }, 'button primary');
-  const actions = nodes('div', 'quick'); actions.append(preview, choose, file); p.append(actions, error);
-  source.oninput = () => { data.text = source.value; data.preview = null; previewHost.replaceChildren(); error.textContent = ''; };
+  preview.disabled = !data.text.trim();
+  const actions = nodes('div', 'quick'); actions.append(choose, preview, file); p.append(actions, sourceNote, error);
+  source.oninput = () => {
+    invalidate(data); data.text = source.value;
+    preview.disabled = !data.text.trim();
+    previewHost.replaceChildren(); sourceNote.textContent = ''; error.textContent = '';
+  };
   file.onchange = async () => {
+    const f = file.files[0]; if (!f) return;
+    invalidate(data);
+    const revision = data.revision;
+    const stillCurrent = () => draft === data && data.account === account() && data.revision === revision;
+    data.text = ''; source.value = ''; preview.disabled = true; previewHost.replaceChildren();
     error.textContent = '';
+    data.sourceNote = sourceNote.textContent = 'קורא את הקובץ…';
     try {
-      const f = file.files[0]; if (!f) return;
-      data.preview = null; data.selected = new Set(); previewHost.replaceChildren();
-      if (!/\.(?:csv|tsv|txt)$/i.test(f.name)) throw Error('פתח את קובץ האקסל והעתק את התאים, או שמור אותו כ־CSV UTF-8.');
-      if (f.size > 1024 * 1024) throw Error('הקובץ גדול מדי. בחר טבלת מערכת שעות בגודל של עד 1 MB.');
-      let text;
-      try { text = new TextDecoder('utf-8', {fatal: true}).decode(await f.arrayBuffer()); }
-      catch { throw Error('יש לשמור את הקובץ כ־CSV UTF-8, או להעתיק את התאים ולהדביק כאן.'); }
-      if (data !== currentDraft()) throw Error('החשבון השתנה. בחר את הקובץ מחדש.');
-      data.text = text; source.value = text; data.preview = null; previewHost.replaceChildren(); preview.click();
-    } catch (err) { error.textContent = err.message || 'לא ניתן לפתוח את הקובץ.'; }
-    finally { file.value = ''; }
+      const isXlsx = /\.xlsx$/i.test(f.name);
+      if (!isXlsx && !/\.(?:csv|tsv|txt)$/i.test(f.name)) throw Error('בחר קובץ XLSX, CSV או TSV. לקובץ XLS ישן, שמור באקסל כ־XLSX או העתק את התאים.');
+      const limit = (isXlsx ? 2 : 1) * 1024 * 1024;
+      if (f.size > limit) throw Error('הקובץ גדול מדי. הגודל המרבי הוא ' + (isXlsx ? '2 MB לאקסל.' : '1 MB לטקסט.'));
+      const bytes = await f.arrayBuffer();
+      if (!stillCurrent()) return;
+      let result;
+      if (isXlsx) {
+        result = await globalThis.MFMidanetXlsx.parse(bytes);
+      } else {
+        let text;
+        try { text = new TextDecoder('utf-8', {fatal: true}).decode(bytes); }
+        catch { throw Error('יש לשמור את הקובץ כ־CSV UTF-8, או להעתיק את התאים ולהדביק כאן.'); }
+        if (!stillCurrent()) return;
+        data.text = text; source.value = text; preview.disabled = !text.trim();
+        result = globalThis.MFMidanetImport.parse(text);
+      }
+      if (!stillCurrent()) return;
+      acceptPreview(data, result);
+      data.sourceNote = sourceNote.textContent = isXlsx ? 'קובץ האקסל נקרא. בדוק את השיעורים ובחר מה לשמור.' : 'הקובץ נקרא. בדוק את השיעורים ובחר מה לשמור.';
+      drawPreview(previewHost, data);
+      previewHost.scrollIntoView({block: 'start', behavior: 'smooth'});
+    } catch (err) {
+      if (!stillCurrent()) return;
+      data.sourceNote = sourceNote.textContent = '';
+      error.textContent = err.message || 'לא ניתן לפתוח את הקובץ.';
+    } finally { if (stillCurrent()) file.value = ''; }
   };
   main.append(p, previewHost);
   if (data.preview) drawPreview(previewHost, data);
@@ -151,8 +193,10 @@ function renderImport() {
     management.append(summary(), b('מחיקת מערכת השעות המיובאת', async () => {
       if (!confirm('למחוק את מערכת השעות שיובאה ממידע־נט? השיעורים האישיים ונתוני Moodle יישארו.')) return;
       try {
-        const key = data.account; await assertAccount(key);
-        state.study46 = await S.clearMidanet(key); draft = null; render();
+        const key = data.account, revision = data.revision; await assertAccount(key);
+        state.study46 = await S.clearMidanet(key);
+        if (draft !== data || account() !== key || data.revision !== revision) return;
+        draft = null; render();
         status('מערכת השעות המיובאת נמחקה.', 'good');
       } catch (err) { status(err.message || 'לא ניתן למחוק כרגע.', 'warn'); }
     }));
@@ -180,31 +224,47 @@ function drawPreview(host, data) {
     host.append(p); return;
   }
   const semesters = [...new Set(result.lessons.map(x => x.semester))];
+  const groupControls = [];
   if (semesters.length > 1) {
-    const label = nodes('label', 'study-field'); label.append(nodes('span', '', 'בחירת סמסטר מתוך הטבלה'));
-    const select = nodes('select', 'study-input'); select.setAttribute('aria-label', 'בחירת סמסטר מתוך הטבלה');
-    for (const [value, text] of [['', 'כל השורות'], ...semesters.map(x => [x || '__empty', x || 'ללא ציון סמסטר'])]) {
-      const option = nodes('option', '', text); option.value = value; select.append(option);
+    const groups = nodes('fieldset', 'midanet-semesters');
+    groups.append(nodes('legend', '', 'בחירת סמסטרים לייבוא'),
+      nodes('p', 'muted', 'הטבלה כוללת כמה סימוני סמסטר. בחר את הסימונים המתאימים למערכת הרצויה; אפשר לבחור יותר מאחד.'));
+    const choices = nodes('div', 'quick');
+    for (const semester of semesters) {
+      const lessons = result.lessons.filter(lesson => lesson.semester === semester);
+      const label = nodes('label', 'midanet-semester');
+      const check = nodes('input', 'study-check'); check.type = 'checkbox';
+      check.setAttribute('aria-label', 'בחירת סמסטר ' + (semester || 'ללא ציון סמסטר'));
+      check.onchange = () => {
+        lessons.forEach(lesson => check.checked ? data.selected.add(lesson.id) : data.selected.delete(lesson.id));
+        rowControls.forEach(({lesson, check: rowCheck}) => {rowCheck.checked = data.selected.has(lesson.id);});
+        refreshCount();
+      };
+      groupControls.push({lessons, check});
+      label.append(check, nodes('span', '', (semester || 'ללא ציון סמסטר') + ' (' + lessons.length + ')'));
+      choices.append(label);
     }
-    select.value = data.semester;
-    select.onchange = () => {
-      data.semester = select.value;
-      data.selected = new Set(result.lessons.filter(x => !data.semester || (x.semester || '__empty') === data.semester).map(x => x.id));
-      drawPreview(host, data);
-    };
-    label.append(select); p.append(label);
+    groups.append(choices); p.append(groups);
   }
-  const visible = result.lessons.filter(x => !data.semester || (x.semester || '__empty') === data.semester);
+  const rowControls = [];
   const list = nodes('div', 'midanet-preview-list');
   const count = nodes('p', 'midanet-count'); count.setAttribute('aria-live', 'polite');
   const saved = imported();
   const submit = nodes('button', 'button primary', saved.lessons.length ? 'החלפת מערכת השעות המיובאת' : 'שמירת מערכת השעות'); submit.type = 'submit';
-  function refreshCount() { count.textContent = data.selected.size + ' שיעורים נבחרו'; submit.disabled = !data.selected.size; }
-  visible.forEach(lesson => {
+  function refreshCount() {
+    count.textContent = data.selected.size + ' שיעורים נבחרו'; submit.disabled = !data.selected.size;
+    groupControls.forEach(({lessons, check}) => {
+      const selected = lessons.filter(lesson => data.selected.has(lesson.id)).length;
+      check.checked = selected === lessons.length;
+      check.indeterminate = selected > 0 && selected < lessons.length;
+    });
+  }
+  result.lessons.forEach(lesson => {
     const label = nodes('label', 'midanet-preview-row');
     const check = nodes('input', 'study-check'); check.type = 'checkbox'; check.checked = data.selected.has(lesson.id);
     check.setAttribute('aria-label', 'ייבוא ' + lesson.title + ' ביום ' + days[lesson.weekday] + ' בשעה ' + lesson.time);
     check.onchange = () => { if (check.checked) data.selected.add(lesson.id); else data.selected.delete(lesson.id); refreshCount(); };
+    rowControls.push({lesson, check});
     const body = nodes('div', 'study-resource-main'); body.append(nodes('strong', '', lesson.title));
     const details = nodes('div', 'muted');
     details.append(document.createTextNode('יום ' + days[lesson.weekday] + ' · '));
@@ -223,21 +283,24 @@ function drawPreview(host, data) {
   start.control.oninput = () => {data.startDate = start.control.value;};
   end.control.oninput = () => {data.endDate = end.control.value;};
   form.append(name.wrap, start.wrap, end.wrap,
-    nodes('p', 'muted midanet-form-note', 'השיעורים יחזרו בכל שבוע רק בתוך הטווח שבחרת. ימי חופשה וביטולים אינם כלולים בטבלה ויש לבדוק אותם במידע־נט.'));
+    nodes('p', 'muted midanet-form-note', 'אותו טווח תאריכים יחול על כל השיעורים שסימנת. השיעורים יחזרו בכל שבוע בתוך הטווח. ימי חופשה וביטולים יש לבדוק במידע־נט.'));
   if (saved.lessons.length) form.append(nodes('p', 'midanet-form-note', 'השמירה תחליף את ' + saved.lessons.length + ' השיעורים שיובאו קודם. השיעורים האישיים יישארו.'));
   const error = nodes('p', 'study-error'); error.setAttribute('role', 'alert');
   form.append(submit, error);
   form.onsubmit = async event => {
     event.preventDefault(); error.textContent = ''; submit.disabled = true;
     try {
-      if (draft !== data || !data.preview) throw Error('הטבלה השתנתה. יש להציג תצוגה מקדימה מחדש.');
+      const revision = data.revision;
+      if (draft !== data || data.preview !== result) throw Error('הטבלה השתנתה. יש להציג תצוגה מקדימה מחדש.');
       if (!S.dayValid(start.control.value) || !S.dayValid(end.control.value) || start.control.value > end.control.value) throw Error('בחר טווח תאריכים תקין, מתחילת הסמסטר ועד סופו.');
       if ((new Date(end.control.value+'T12:00:00') - new Date(start.control.value+'T12:00:00')) / 86400000 > 732) throw Error('יש לבחור טווח של עד שנתיים.');
       const lessons = result.lessons.filter(x => data.selected.has(x.id));
       if (!lessons.length) throw Error('בחר לפחות שיעור אחד.');
-      await assertAccount(data.account);
       const value = {lessons, startDate:start.control.value, endDate:end.control.value, label:name.control.value};
+      await assertAccount(data.account);
+      if (draft !== data || data.preview !== result || data.revision !== revision) throw Error('הטבלה השתנתה. בדוק את התצוגה המקדימה לפני השמירה.');
       state.study46 = await S.importMidanet(data.account, value);
+      if (draft !== data || account() !== data.account || data.revision !== revision || data.preview !== result) return;
       draft = null;
       globalThis.MFStudyUI46.open('schedule', firstDay(value));
       status('נשמרו ' + lessons.length + ' שיעורים ממידע־נט. אפשר לראות אותם גם בלוח השנה.', 'good');

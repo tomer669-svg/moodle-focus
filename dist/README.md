@@ -1,10 +1,12 @@
 # Moodle Focus packages
 
-## Development 4.8
+## Development 4.8.1
 
-`Moodle_Focus_4.8_Development.zip` is an unpacked development build with `manifest.json` at its root. Source: `feature/midanet-schedule-import`; build command: `python3 scripts/package-extension.py`.
+`Moodle_Focus_4.8.1_Development.zip` is an unpacked development build with `manifest.json` at its root. Source: `feature/midanet-schedule-import`; build command: `python3 scripts/package-extension.py`.
 
-Adds local timetable paste / CSV / TSV import, preview, selection and bounded weekly scheduling. It has not been submitted to Chrome Web Store. The original college export and end-to-end browser operation still require validation. Read [the import guide](../docs/midanet-import.md).
+Adds direct local XLSX import to the existing paste / CSV / TSV workflow, including Excel time conversion, explicit selection across semester labels, and protection against stale file reads. It has not been submitted to Chrome Web Store. The format was adapted to an original college export; end-to-end browser operation remains unverified in this environment. Read [the import guide](../docs/midanet-import.md) and [validation record](../docs/validation-4.8.1.md).
+
+`Moodle_Focus_4.8_Development.zip` is retained as the earlier paste / CSV / TSV build.
 
 ## Chrome Web Store 4.7
 

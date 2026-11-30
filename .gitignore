@@ -12,3 +12,4 @@ __pycache__/
 playwright-report/
 test-results/
 !dist/Moodle_Focus_4.8_Development.zip
+!dist/Moodle_Focus_4.8.1_Development.zip

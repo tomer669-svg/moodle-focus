@@ -102,6 +102,10 @@ def main():
             {"name": name, "mimeType": "text/csv", "buffer": text.encode("utf-8")})
         expect(page.locator(".midanet-preview-row")).to_have_count(2)
 
+    def choose_groups(page, *labels):
+        for label in labels:
+            page.get_by_label("בחירת סמסטר " + label, exact=True).check()
+
     def submit_preview(page):
         page.locator(".midanet-import-form button[type=submit]").click()
         expect(page.locator(".midanet-import-form")).to_have_count(0)
@@ -120,7 +124,7 @@ def main():
             expect(demo.locator(".mf-demo-banner")).to_be_visible()
             open_import(demo)
             expect(demo.get_by_label("טבלת מערכת השעות", exact=True)).to_have_attribute("readonly", "")
-            expect(demo.get_by_role("button", name="בחירת קובץ CSV / TSV", exact=True)).to_be_disabled()
+            expect(demo.get_by_role("button", name="בחירת קובץ Excel / CSV / TSV", exact=True)).to_be_disabled()
             demo.get_by_role("button", name="טען טבלת דוגמה", exact=True).click()
             expect(demo.locator(".midanet-preview-row")).to_have_count(2)
             submit_preview(demo)
@@ -156,15 +160,18 @@ def main():
             writer = csv.writer(output)
             writer.writerow(["סמסטר", "קוד קורס", "שם הקורס", "שם המרצה", "יום ושעות", "חדר", "אתר"])
             writer.writerow(["א", "001001", "קורס ניסוי פיקטיבי היום", "מרצה לדוגמה", f"יום {DAY_NAMES[dates['weekday']]} 09:00 - 10:30", "א101", "קמפוס לדוגמה"])
-            writer.writerow(["ב", "001002", "קורס ניסוי פיקטיבי מחר", "מרצה לדוגמה", f"יום {DAY_NAMES[(dates['weekday'] + 1) % 7]} 14:00 - 15:30", "ב202", "קמפוס לדוגמה"])
+            writer.writerow(["שנתי א", "001002", "קורס ניסוי פיקטיבי מחר", "מרצה לדוגמה", f"יום {DAY_NAMES[(dates['weekday'] + 1) % 7]} 14:00 - 15:30", "ב202", "קמפוס לדוגמה"])
             csv_text = output.getvalue()
             personal_count = page.evaluate("MFStudy46.forAccount(state.study46, state.account).lessons.length")
 
             file_preview(page, csv_text)
-            expect(page.get_by_label("בחירת סמסטר מתוך הטבלה", exact=True)).to_be_visible()
-            page.get_by_label("בחירת סמסטר מתוך הטבלה", exact=True).select_option("א")
-            expect(page.locator(".midanet-preview-row")).to_have_count(1)
-            checkbox = page.locator(".midanet-preview-row input[type=checkbox]")
+            expect(page.locator(".midanet-semesters")).to_be_visible()
+            expect(page.locator(".midanet-import-form button[type=submit]")).to_be_disabled()
+            expect(page.locator(".midanet-preview-row input:checked")).to_have_count(0)
+            choose_groups(page, "א")
+            expect(page.locator(".midanet-preview-row")).to_have_count(2)
+            expect(page.locator(".midanet-count")).to_contain_text("1 שיעורים נבחרו")
+            checkbox = page.get_by_label("ייבוא קורס ניסוי פיקטיבי היום ביום " + DAY_NAMES[dates["weekday"]] + " בשעה 09:00", exact=True)
             checkbox.uncheck()
             expect(page.locator(".midanet-import-form button[type=submit]")).to_be_disabled()
             checkbox.check()
@@ -181,7 +188,7 @@ def main():
             assert len(imported(page)["lessons"]) == 1
             assert imported(page)["lessons"][0]["courseCode"] == "001001"
             expect(page.locator(".midanet-lesson")).to_contain_text("קורס ניסוי פיקטיבי היום")
-            passed("CSV upload, semester filter, deselection, invalid date rejection, and selected save")
+            passed("CSV upload, explicit semester groups, deselection, invalid date rejection, and selected save")
 
             navigate(page, "בית")
             expect(page.locator(".midanet-lesson")).to_contain_text("קורס ניסוי פיקטיבי היום")
@@ -192,11 +199,14 @@ def main():
 
             open_import(page)
             file_preview(page, csv_text)
+            choose_groups(page, "א", "שנתי א")
             expect(page.locator(".midanet-import-form")).to_contain_text("תחליף את 1 השיעורים")
+            expect(page.locator(".midanet-import-form")).to_contain_text("אותו טווח תאריכים")
             submit_preview(page)
             assert len(imported(page)["lessons"]) == 2
             open_import(page)
             file_preview(page, csv_text)
+            choose_groups(page, "א", "שנתי א")
             submit_preview(page)
             assert len(imported(page)["lessons"]) == 2
             assert page.evaluate("MFStudy46.forAccount(state.study46, state.account).lessons.length") == personal_count
@@ -214,10 +224,10 @@ def main():
             open_import(page)
             file_preview(page, csv_text)
             page.get_by_label("בחירת קובץ מערכת שעות", exact=True).set_input_files(
-                {"name": "unsupported.xlsx", "mimeType": "application/octet-stream", "buffer": b"not a workbook"})
+                {"name": "unsupported.xls", "mimeType": "application/octet-stream", "buffer": b"not a workbook"})
             expect(page.locator(".midanet-preview-row")).to_have_count(0)
             expect(page.locator(".midanet-import-form")).to_have_count(0)
-            expect(page.locator(".study-error").first).to_contain_text("אקסל")
+            expect(page.locator(".study-error").first).to_contain_text("XLS")
             file_preview(page, csv_text)
             page.get_by_label("בחירת קובץ מערכת שעות", exact=True).set_input_files(
                 {"name": "invalid-encoding.csv", "mimeType": "text/csv", "buffer": b"\xff\xfe\x00"})

@@ -3,20 +3,20 @@
 if (globalThis.MFMidanetImport) return;
 
 // A local, allowlisted table reader. It neither evaluates cell contents nor
-// contacts the portal. The real Excel export format still needs verification.
+// contacts the portal. CSV and locally decoded XLSX rows use the same schema.
 const MAX_BYTES = 1024 * 1024, MAX_ROWS = 1000, MAX_LESSONS = 500;
 const BIDI = /[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
 const plain = value => String(value ?? '').replace(BIDI, '').replace(/\u00a0/g, ' ');
 const clean = value => plain(value).replace(/\s+/g, ' ').trim();
 const headerKey = value => clean(value).toLocaleLowerCase().replace(/["'״׳:()[\]{}._\-/\\]/g, '').replace(/\s+/g, '');
 const aliases = {
-  title: ['שם הקורס', 'שם קורס', 'course name', 'course title'],
-  courseCode: ['קוד קורס', 'מספר קורס', 'course code'],
+  title: ['שם הקורס', 'שם קורס', 'שם נושא', 'course name', 'course title'],
+  courseCode: ['קוד קורס', 'מספר קורס', 'קוד נושא', 'course code'],
   semester: ['סמסטר', 'semester', 'term'],
   dayTimes: ['יום ושעות', 'יום ושעה', 'day and time'],
   weekday: ['יום', 'יום בשבוע', 'day', 'weekday'],
-  time: ['שעת התחלה', 'התחלה', 'start', 'start time'],
-  end: ['שעת סיום', 'סיום', 'end', 'end time'],
+  time: ['שעת התחלה', 'התחלה', 'מ-שעה', 'start', 'start time'],
+  end: ['שעת סיום', 'סיום', 'עד-שעה', 'end', 'end time'],
   room: ['חדר', 'כיתה', 'room'],
   lecturer: ['שם המרצה', 'מרצה', 'lecturer'],
   campus: ['אתר', 'קמפוס', 'campus']
@@ -56,6 +56,7 @@ function readRows(text, separator) {
 }
 
 function columnMap(cells) {
+  if (!Array.isArray(cells) || cells.length > 64 || cells.some(cell => typeof cell !== 'string' || cell.length > 4000)) return null;
   const columns = Object.create(null);
   for (let i = 0; i < cells.length; i++) {
     const key = headers.get(headerKey(cells[i]));
@@ -67,22 +68,28 @@ function columnMap(cells) {
     (columns.dayTimes !== undefined || ['weekday', 'time', 'end'].every(key => columns[key] !== undefined)) ? columns : null;
 }
 
+function identifyTable(rows) {
+  for (let i = 0; i < rows.length; i++) {
+    const columns = columnMap(rows[i].cells);
+    if (columns) return {rows, index: i, columns, score: Object.keys(columns).length};
+  }
+  return null;
+}
+const missingHeader = () => Error('לא זוהתה טבלת מערכת שעות. יש לכלול שם וקוד קורס (או שם וקוד נושא), ויום ושעות (או יום, שעת התחלה ושעת סיום).');
+
 function selectTable(text) {
   const candidates = [], errors = [];
   for (const separator of ['\t', ',', ';']) {
     try {
-      const rows = readRows(text, separator);
-      for (let i = 0; i < rows.length; i++) {
-        const columns = columnMap(rows[i].cells);
-        if (columns) {candidates.push({rows, index: i, columns, score: Object.keys(columns).length}); break;}
-      }
+      const candidate = identifyTable(readRows(text, separator));
+      if (candidate) candidates.push(candidate);
     } catch (error) {errors.push(error);}
   }
   candidates.sort((a, b) => b.score - a.score || a.index - b.index);
   if (candidates.length) return candidates[0];
   // A failed parse must not be confused with a table whose schema is unknown.
   if (errors.length === 3) throw errors[0];
-  throw Error('לא זוהתה טבלת מערכת שעות. יש לכלול את כותרות העמודות: שם הקורס, קוד קורס, יום ושעות (או יום, שעת התחלה ושעת סיום).');
+  throw missingHeader();
 }
 
 const dayNames = new Map([
@@ -142,18 +149,57 @@ function fingerprint(text) {
 }
 
 function parse(input) {
-  if (typeof input !== 'string' || !input.trim()) throw Error('יש להדביק טבלה או לבחור קובץ CSV/TSV.');
+  if (typeof input !== 'string' || !input.trim()) throw Error('יש להדביק טבלה או לבחור קובץ XLSX/CSV/TSV.');
   if (input.length > MAX_BYTES || new TextEncoder().encode(input).length > MAX_BYTES)
     throw Error('אפשר לייבא קובץ בגודל של עד 1 MB.');
   const text = input.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
   if (/\u0000/.test(text) || /^PK\x03\x04|^\u00d0\u00cf\u0011\u00e0/.test(text) || /^\s*(?:<!doctype|<html|<table|<\?xml|<workbook)\b/i.test(text))
-    throw Error('קובצי Excel ו־HTML אינם נקראים ישירות. פתח את הקובץ באקסל, העתק את טבלת מערכת השעות עם הכותרות והדבק כאן, או שמור כ־CSV UTF-8.');
-  const table = selectTable(text), lessons = [], issues = [], seen = new Set(), ids = new Map();
+    throw Error('לקובץ XLSX יש להשתמש בכפתור בחירת קובץ. לקובצי XLS ישנים או HTML: פתח באקסל והעתק את טבלת מערכת השעות עם הכותרות, או שמור כ־CSV UTF-8.');
+  return parseTable(selectTable(text));
+}
+
+// Typed spreadsheet adapters supply already decoded text, retaining source row
+// numbers. Do not coerce numbers/formulas here: only the adapter knows cell type.
+function parseRows(input) {
+  if (!Array.isArray(input) || !input.length) throw Error('לא נמצאו שורות בטבלת מערכת השעות.');
+  if (input.length > MAX_ROWS) throw Error('אפשר לייבא עד 1,000 שורות בכל פעם.');
+  const rows = [], encoder = new TextEncoder();
+  let bytes = 0, previousRow = 0;
+  for (const source of input) {
+    if (!source || typeof source !== 'object' || Array.isArray(source) || !Number.isSafeInteger(source.row) || source.row <= previousRow || !Array.isArray(source.cells))
+      throw Error('מבנה שורות הטבלה אינו תקין.');
+    previousRow = source.row;
+    if (source.cells.length > 64) throw Error('הטבלה מכילה יותר מדי עמודות.');
+    const cells = [];
+    for (const cell of source.cells) {
+      if (typeof cell !== 'string' || cell.includes('\u0000')) throw Error('תא בטבלה אינו טקסט תקין.');
+      if (cell.length > 4000) throw Error('תא בטבלה ארוך מדי.');
+      bytes += encoder.encode(cell).length + 1;
+      if (bytes > MAX_BYTES) throw Error('אפשר לייבא טבלה בגודל של עד 1 MB.');
+      cells.push(cell);
+    }
+    bytes++;
+    if (bytes > MAX_BYTES) throw Error('אפשר לייבא טבלה בגודל של עד 1 MB.');
+    rows.push({cells, row: source.row});
+  }
+  const table = identifyTable(rows);
+  if (!table) throw missingHeader();
+  return parseTable(table);
+}
+
+function parseTable(table) {
+  const lessons = [], issues = [], seen = new Set(), ids = new Map();
   let duplicateCount = 0, sourceRows = 0;
   const width = table.rows[table.index].cells.length;
   for (const row of table.rows.slice(table.index + 1)) {
     if (row.cells.every(cell => !clean(cell))) continue;
-    if (columnMap(row.cells)) continue; // repeated page headings are not data
+    const repeatedHeader = columnMap(row.cells);
+    if (repeatedHeader) {
+      if (Object.keys(repeatedHeader).length !== Object.keys(table.columns).length ||
+          Object.keys(table.columns).some(key => repeatedHeader[key] !== table.columns[key]))
+        throw Error('נמצאו כמה טבלאות במבנה עמודות שונה. יש לבחור טבלת מערכת שעות אחת ולייבא מחדש.');
+      continue; // only an identical canonical page heading may repeat
+    }
     sourceRows++;
     try {
       if (row.cells.length !== width) throw Error('מספר העמודות אינו תואם לכותרות; השורה לא נכללה.');
@@ -184,5 +230,5 @@ function parse(input) {
   return {lessons, issues, duplicateCount, sourceRows};
 }
 
-globalThis.MFMidanetImport = Object.freeze({parse});
+globalThis.MFMidanetImport = Object.freeze({parse, parseRows, columnMap});
 })();

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Moodle Focus – Colman",
-  "version": "0.4.8",
+  "version": "0.4.8.1",
   "description": "Personal Moodle dashboard, course navigation and popup for Colman.",
   "content_scripts": [
     {
@@ -71,5 +71,5 @@
   "optional_permissions": [
     "notifications"
   ],
-  "version_name": "4.8 development · Mida-net import"
+  "version_name": "4.8.1 development · Mida-net Excel import"
 }

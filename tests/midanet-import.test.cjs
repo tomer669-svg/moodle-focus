@@ -7,6 +7,8 @@ const vm = require('node:vm');
 const context = vm.createContext({TextEncoder});
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../moodle-local/midanet-import.js'), 'utf8'), context);
 const parse = text => JSON.parse(JSON.stringify(context.MFMidanetImport.parse(text)));
+const parseRows = rows => JSON.parse(JSON.stringify(context.MFMidanetImport.parseRows(rows)));
+const columnMap = cells => JSON.parse(JSON.stringify(context.MFMidanetImport.columnMap(cells)));
 const basicHeader = 'שם הקורס\tקוד קורס\tיום ושעות';
 const basicRow = 'למידה לדוגמה\t0012345\tיום ראשון 14:00 - 15:30';
 const table = rows => basicHeader + '\n' + rows.join('\n');
@@ -147,4 +149,87 @@ test('campus length matches the storage validator without silent truncation', ()
 test('empty input and unmatched CSV quotes are rejected', () => {
   assert.throws(() => parse('  '), /להדביק/);
   assert.throws(() => parse('שם הקורס,קוד קורס,יום ושעות\n"broken,001,יום ראשון 14:00 - 15:30'), /לא זוהתה|מרכאות/);
+});
+
+const exportHeader = ['סמסטר','קוד נושא','שם נושא','סוג מקצוע','מרצה','יום','מ-שעה','עד-שעה','חדר','אתר'];
+const exportRow = ['א','000271','מעבדת רעיונות לדוגמה','סדנה לדוגמה','מרצה לדוגמה','ראשון','09:00','10:30','א101','קמפוס לדוגמה'];
+
+test('official export header aliases and wider preamble work for pasted table', () => {
+  const preamble = ['דוח מערכת שעות לדוגמה', ...Array(10).fill('')];
+  const text = [preamble, exportHeader, exportRow].map(row => row.join('\t')).join('\n');
+  const result = parse(text);
+  assert.equal(result.lessons.length, 1);
+  assert.equal(result.sourceRows, 1);
+  assert.deepEqual(result.issues, []);
+  assert.equal(result.lessons[0].title, 'מעבדת רעיונות לדוגמה');
+  assert.equal(result.lessons[0].courseCode, '000271');
+  assert.equal(result.lessons[0].weekday, 0);
+  assert.equal(result.lessons[0].time, '09:00');
+  assert.equal(result.lessons[0].end, '10:30');
+  assert.equal(result.lessons[0].lecturer, 'מרצה לדוגמה');
+  assert.ok(!JSON.stringify(result).includes('סדנה לדוגמה'));
+});
+
+test('exported column map shares exact aliases with the typed spreadsheet adapter', () => {
+  assert.deepEqual(columnMap(exportHeader), {semester:0,courseCode:1,title:2,lecturer:4,weekday:5,time:6,end:7,room:8,campus:9});
+  assert.equal(columnMap(['סמסטר','שם נושא','קוד נושא','ציון']), null);
+  assert.equal(columnMap([...exportHeader, 'שם הקורס']), null);
+  assert.equal(columnMap(null), null);
+  assert.equal(columnMap([9, ...exportHeader]), null);
+});
+
+test('typed spreadsheet rows preserve physical row numbers and annual labels', () => {
+  const yearly = [...exportRow]; yearly[0] = 'שנתי א'; yearly[1] = '000272'; yearly[5] = 'רביעי';
+  const invalid = [...exportRow]; invalid[5] = 'מועד לא ידוע';
+  const rows = [
+    {cells:['דוח לדוגמה', ...Array(10).fill('')],row:1},
+    {cells:exportHeader,row:2},
+    {cells:exportRow,row:3},
+    {cells:yearly,row:4},
+    {cells:invalid,row:9}
+  ];
+  const result = parseRows(rows);
+  assert.equal(result.lessons.length, 2);
+  assert.equal(result.sourceRows, 3);
+  assert.equal(result.lessons[1].semester, 'שנתי א');
+  assert.equal(result.lessons[1].weekday, 3);
+  assert.equal(result.issues[0].row, 9);
+  assert.equal(result.issues[0].level, 'error');
+  const pasted = parse([exportHeader, exportRow, yearly].map(x => x.join('\t')).join('\n'));
+  assert.deepEqual(result.lessons, pasted.lessons);
+});
+
+test('a changed later header cannot silently swap titles and course codes', () => {
+  const secondHeader = [...exportHeader];
+  [secondHeader[1], secondHeader[2]] = [secondHeader[2], secondHeader[1]];
+  const secondRow = [...exportRow];
+  [secondRow[1], secondRow[2]] = [secondRow[2], secondRow[1]];
+  const cells = [exportHeader, exportRow, secondHeader, secondRow];
+  assert.throws(() => parseRows(cells.map((cells, i) => ({cells,row:i+1}))), /מבנה עמודות שונה/);
+  assert.throws(() => parse(cells.map(row => row.join('\t')).join('\n')), /מבנה עמודות שונה/);
+  const repeated = [exportHeader, exportRow, [...exportHeader], [...exportRow]];
+  const valid = parseRows(repeated.map((cells, i) => ({cells,row:i+1})));
+  assert.equal(valid.lessons.length, 1);
+  assert.equal(valid.sourceRows, 2);
+  assert.equal(valid.duplicateCount, 1);
+});
+
+test('typed rows reject coercion, unordered row labels, and oversized tables', () => {
+  const header = {cells:exportHeader,row:2};
+  for (const bad of [null, [], [{cells:exportHeader,row:0}], [{cells:exportHeader,row:1.5}],
+    [header,{cells:exportRow,row:2}], [header,{cells:[9],row:3}], [header,{cells:[null],row:3}],
+    [header,{cells:['\u0000'],row:3}], [header,{cells:Array(65).fill(''),row:3}],
+    [header,{cells:['a'.repeat(4001)],row:3}]]) {
+    assert.throws(() => parseRows(bad));
+  }
+  assert.throws(() => parseRows(Array.from({length:1001}, (_, i) => ({cells:[],row:i+1}))), /1,000/);
+  assert.throws(() => parseRows([header, ...Array.from({length:300}, (_, i) => ({cells:['א'.repeat(2000)],row:i+3}))]), /1 MB/);
+  const tooManyLessons = Array.from({length:501}, (_, i) => {
+    const cells = [...exportRow]; cells[1] = String(i); return {cells,row:i+3};
+  });
+  assert.throws(() => parseRows([header,...tooManyLessons]), /500/);
+});
+
+test('binary text guidance routes XLSX to file selection', () => {
+  assert.throws(() => parse('PK\x03\x04bytes'), /XLSX.*בחירת קובץ/);
 });
