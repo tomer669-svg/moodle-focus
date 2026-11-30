@@ -23,7 +23,7 @@ Moodle synchronization uses the official Moodle service over HTTPS and the user'
 
 No student information is sent to the extension developer, GitHub, an advertising service or a separate application backend. No analytics, data sale, advertising profiling or creditworthiness processing is provided. If a user chooses to follow a link or join an external meeting, that destination has its own privacy practices. Optional system notifications, where supported and explicitly permitted by the user, provide local assignment reminders.
 
-The Chrome Web Store distribution is intended to use Chrome's native extension update system; the separate manually installed GitHub distribution can check a fixed public version manifest without sending academic data or credentials. No remotely hosted code is executed by the extension.
+The Chrome Web Store 4.7 distribution uses Chrome's native extension update system and does not include the external GitHub update checker; the separate manually installed GitHub distribution can check a fixed public version manifest without sending academic data or credentials. No remotely hosted code is executed by the extension.
 
 ## Limited use and contact
 
@@ -40,3 +40,8 @@ Moodle Focus הוא תוסף עצמאי שאינו מוצר רשמי של המכ
 מידע מסונכרן והעדפות נשמרים בפרופיל Chrome המקומי ועשויים להישאר לאחר התנתקות. אין איסוף נתוני סטודנטים בשרת של המפתח, מכירת מידע, פרסום מותאם או מעקב אחר גלישה באתרים שאינם Moodle. ניתן למחוק את מטמון Moodle דרך ההגדרות; העדפות ונתונים אישיים נפרדים עשויים להישאר עד מחיקתם או הסרת התוסף. גיבוי אישי, אם זמין בגרסה, נשמר כקובץ מקומי ויכול להכיל מידע פרטי. אין לפרסם אותו או לצרפו לפניות תמיכה.
 
 הרשאת התראות, אם קיימת, נועדה לתזכורות מקומיות ובהסכמת המשתמש. יש לאמת מידע חשוב במערכת הרשמית. לפניות: https://github.com/tomer669-svg/moodle-focus/issues .
+
+## Demo mode / מצב הדגמה
+The separate demo tab uses fictional academic records and isolated, temporary in-memory storage. It does not read or change the user's real Moodle cache or preferences, does not initiate real Moodle requests, and does not navigate to real Moodle links. System notifications and backup import/export are disabled in the demo. Closing or resetting the tab discards demo changes. Regular extension synchronization remains separate from the demo.
+
+גרסה 4.7 כוללת לשונית הדגמה עם נתונים פיקטיביים ואחסון זמני נפרד בזיכרון. הלשונית אינה קוראת או משנה את המטמון האמיתי, אינה יוזמת בקשות למודל ואינה פותחת קישורים למודל. התראות וגיבוי כבויים בהדגמה; סגירה או איפוס מוחקים את השינויים הזמניים בה. פעולות הסנכרון הרגילות נפרדות מן ההדגמה.
