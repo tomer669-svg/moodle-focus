@@ -5,3 +5,10 @@ __MACOSX/
 .env.*
 node_modules/
 *.log
+
+__pycache__/
+*.py[cod]
+.pytest_cache/
+playwright-report/
+test-results/
+!dist/Moodle_Focus_4.8_Development.zip

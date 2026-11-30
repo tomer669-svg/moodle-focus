@@ -25,3 +25,26 @@ html[data-mf-dark=true] .chip{background:#382956;color:#e7daff}html[data-mf-dark
 #mf-panel[data-mf-dark=true] :is(.mf-selected,.mf-primary,.mf-nav-home,.study-action.active,.mfv-edit){background:#483371;color:#f6f0ff;border-color:#9c82dd}
 #mf-panel[data-mf-dark=true] .mf-assignment-status{color:var(--study-muted)}#mf-panel[data-mf-dark=true] .mf-assignment-status.mf-submitted{color:#a8e3c8}
 @media(max-width:500px){.study-resource{gap:5px}.study-action{padding:6px}.study-form .study-field{flex-basis:120px}}
+
+/* 4.8 local timetable import. */
+body.mf-workspace-page{width:min(980px,100%);max-width:100%;height:100vh;margin:0 auto;border-inline:1px solid var(--line)}
+.mf-workspace-page main{padding:22px 24px}
+.midanet-summary{padding:12px 14px;margin:12px 0;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.midanet-source{font-size:11px;color:var(--purple);margin-top:5px;font-weight:600}
+.midanet-paste{min-height:120px;white-space:pre;overflow:auto;tab-size:4}
+.midanet-paste:focus-visible{outline:2px solid var(--purple);outline-offset:3px}
+.midanet-preview-host{scroll-margin-block:10px}
+.midanet-preview-list{border:1px solid var(--line);border-radius:10px;max-height:310px;overflow:auto;margin:12px 0}
+.midanet-preview-row{display:flex;align-items:flex-start;gap:10px;padding:12px;border-bottom:1px solid var(--line);cursor:pointer}
+.midanet-preview-row:last-child{border-bottom:0}
+.midanet-preview-row .study-check{margin-top:3px}
+.midanet-preview-row strong{display:block;font-size:13px;margin-bottom:4px}
+.midanet-count{font-weight:700;color:var(--purple)}
+.midanet-form-note{flex-basis:100%}
+.midanet-issues{background:#fff7e8;border:1px solid #eed7a7;border-radius:10px;padding:10px 12px;font-size:12px;line-height:1.6}
+.midanet-issues summary{cursor:pointer;font-weight:600}
+.midanet-issues ul{padding-inline-start:20px;max-height:160px;overflow:auto}
+html[data-mf-dark=true] .midanet-issues{background:#443222;border-color:#725433;color:#f5d6a3}
+html[data-mf-dark=true] .study-error{color:#ffb4a9}
+.midanet-import-form button:disabled{cursor:not-allowed}
+@media(max-width:500px){.mf-workspace-page main{padding:14px 12px}.midanet-preview-row{padding:10px 8px}.midanet-summary{padding:10px}.mf-workspace-page .identity strong{font-size:16px}.mf-workspace-page header{padding:12px}}
