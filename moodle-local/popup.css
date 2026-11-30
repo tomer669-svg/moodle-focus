@@ -4,7 +4,6 @@
 :root{--bg:color-mix(in srgb,var(--mf-user-bg,#f6f6fa) 58%,white)}
 .color-setting{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px}.color-setting span{flex:1;min-width:0}.color-setting input[type=color]{width:45px;height:31px;flex-shrink:0;padding:3px;border:1px solid var(--line);border-radius:7px;background:#fff;cursor:pointer}.chip.submitted{background:#e4f7ea;color:#177047}.event-body{min-width:0}.event-title{overflow-wrap:anywhere}
 
-#mfUpdateBanner{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 20px;background:#f0ebff;color:#4c268c;font-weight:600;font-size:12px;border-bottom:1px solid #ded4fa}#mfUpdateBanner[hidden]{display:none}#mfUpdateBanner .button{padding:6px 10px;font-size:12px}#mfUpdateCheck{background:none;border:0;color:var(--purple);font-size:10px;text-decoration:underline;padding:0}
 
 /* Standalone demo uses the actual popup UI in a full tab. */
 body.mf-demo-page{width:min(920px,100%);max-width:100%;height:100vh;margin:0 auto;border-inline:1px solid var(--line)}.mf-demo-banner{padding:10px 20px;background:#f0ebff;color:#51359b;font-size:13px;border-bottom:1px solid #d8c9f4;line-height:1.55}.mf-demo-page main{padding:22px 24px}.mf-demo-page .course-grid{gap:12px}html[data-mf-dark=true] .mf-demo-banner{background:#382956;color:#f0e7ff;border-color:#59487a}

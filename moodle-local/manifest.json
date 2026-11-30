@@ -46,8 +46,7 @@
     "offscreen"
   ],
   "host_permissions": [
-    "https://moodle.colman.ac.il/*",
-    "https://raw.githubusercontent.com/*"
+    "https://moodle.colman.ac.il/*"
   ],
   "action": {
     "default_title": "Moodle Focus",
