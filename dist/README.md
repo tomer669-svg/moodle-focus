@@ -1,12 +1,12 @@
 # Moodle Focus packages
 
-## Development 4.8.1
+## Development 4.9
 
-`Moodle_Focus_4.8.1_Development.zip` is an unpacked development build with `manifest.json` at its root. Source: `feature/midanet-schedule-import`; build command: `python3 scripts/package-extension.py`.
+`Moodle_Focus_4.9_Development.zip` is an unpacked development build with `manifest.json` at its root. Source: `feature/midanet-schedule-import`; build command: `python3 scripts/package-extension.py`.
 
-Adds direct local XLSX import to the existing paste / CSV / TSV workflow, including Excel time conversion, explicit selection across semester labels, and protection against stale file reads. It has not been submitted to Chrome Web Store. The format was adapted to an original college export; end-to-end browser operation remains unverified in this environment. Read [the import guide](../docs/midanet-import.md) and [validation record](../docs/validation-4.8.1.md).
+Adds a primary Mida-net center, clearer timetable import status and calendar navigation, local grade imports with private display controls, and an optional website appearance. The timetable reader was checked against an original export; the grade schema and native website appearance still require user-side validation. It has not been submitted to Chrome Web Store. Read [the center guide](../docs/midanet-center.md), [privacy details](../PRIVACY_DEVELOPMENT.md) and [validation record](../docs/validation-4.9.md).
 
-`Moodle_Focus_4.8_Development.zip` is retained as the earlier paste / CSV / TSV build.
+`Moodle_Focus_4.8.1_Development.zip` is retained as the earlier direct XLSX timetable build. `Moodle_Focus_4.8_Development.zip` is the earlier paste / CSV / TSV build.
 
 ## Chrome Web Store 4.7
 

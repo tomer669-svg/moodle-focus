@@ -2,7 +2,7 @@
 'use strict';
 if (globalThis.MFMidanetXlsx) return;
 
-// A bounded, local reader for ordinary OOXML schedule exports. No workbook
+// A bounded, local reader for explicitly selected OOXML schedule/grade tables. No workbook
 // values, formulas, relationships, or resources are executed or fetched.
 const MAX_INPUT = 2 * 1024 * 1024, MAX_PART = 4 * 1024 * 1024, MAX_TOTAL = 8 * 1024 * 1024;
 const MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
@@ -10,7 +10,7 @@ const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const OFFICE_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/';
 const badZip = () => Error('קובץ האקסל אינו קובץ XLSX תקין או משתמש במבנה שאינו נתמך.');
 const badXml = () => Error('מבנה הנתונים בקובץ האקסל אינו תקין או אינו נתמך.');
-const tooLarge = () => Error('קובץ האקסל מכיל יותר מדי נתונים. יש לייצא רק את מערכת השעות.');
+const tooLarge = () => Error('קובץ האקסל מכיל יותר מדי נתונים. יש לייצא רק את הטבלה המיועדת לייבוא.');
 const decoder = new TextDecoder('utf-8', {fatal: true});
 const crcTable = new Uint32Array(256);
 for (let i = 0; i < 256; i++) {
@@ -154,7 +154,7 @@ function relationships(root, base) {
   return map;
 }
 function targetOf(relation) {
-  if (!relation || relation.external) throw Error('קובץ האקסל מפנה לנתונים חיצוניים שאינם נתמכים. יש לייצא שוב את מערכת השעות.');
+  if (!relation || relation.external) throw Error('קובץ האקסל מפנה לנתונים חיצוניים שאינם נתמכים. יש לייצא שוב את הטבלה.');
   return resolvePart(relation.base, relation.target);
 }
 function richText(container) {
@@ -213,14 +213,16 @@ function excelTime(text) {
   if (!Number.isFinite(value) || value < 0 || value >= 1 || minutes >= 1440 || Math.abs(value * 1440 - minutes) > 1e-6) throw Error();
   return String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0');
 }
-async function parse(buffer) {
+async function parse(buffer, mode = 'schedule') {
+  if (mode !== 'schedule' && mode !== 'grades') throw Error('סוג ייבוא האקסל אינו נתמך. יש לבחור מערכת שעות או ציונים.');
   if (!(buffer instanceof ArrayBuffer) || !buffer.byteLength) throw badZip();
   if (buffer.byteLength > MAX_INPUT) throw Error('אפשר לייבא קובץ XLSX בגודל של עד 2 MB.');
   if (typeof DOMParser !== 'function' || typeof DecompressionStream !== 'function')
     throw Error('קריאת XLSX אינה זמינה בדפדפן הזה. יש לעדכן את Chrome או להעתיק את הטבלה מאקסל.');
-  const parser = globalThis.MFMidanetImport;
+  const tableLabel = mode === 'grades' ? 'ציונים' : 'מערכת שעות';
+  const parser = mode === 'grades' ? globalThis.MFMidanetGrades : globalThis.MFMidanetImport;
   if (!parser || typeof parser.columnMap !== 'function' || typeof parser.parseRows !== 'function')
-    throw Error('קורא מערכת השעות לא נטען. יש לרענן את הדף ולנסות שוב.');
+    throw Error(mode === 'grades' ? 'קורא הציונים לא נטען. יש לרענן את הדף ולנסות שוב.' : 'קורא מערכת השעות לא נטען. יש לרענן את הדף ולנסות שוב.');
   const zip = readZip(buffer);
   const packageRels = relationships(await xml(zip, '_rels/.rels', 'Relationships', REL), '');
   const offices = [...packageRels.values()].filter(relation => relation.type === OFFICE_REL + 'officeDocument');
@@ -253,8 +255,8 @@ async function parse(buffer) {
       }
     }
   }
-  if (!candidates.length) throw Error('לא זוהתה בקובץ האקסל טבלת מערכת שעות עם כותרות מתאימות. יש לייצא את רשימת מערכת השעות ממידע־נט.');
-  if (candidates.length > 1) throw Error('נמצאה מערכת שעות ביותר מגיליון אחד בקובץ האקסל. יש לשמור קובץ עם גיליון מערכת אחד ולנסות שוב.');
+  if (!candidates.length) throw Error('לא זוהתה בקובץ האקסל טבלת ' + tableLabel + ' עם כותרות מתאימות. יש לבחור קובץ ' + tableLabel + ' ממידע־נט.');
+  if (candidates.length > 1) throw Error('נמצאה טבלת ' + tableLabel + ' ביותר מגיליון אחד בקובץ האקסל. יש לשמור קובץ עם טבלת ' + tableLabel + ' אחת ולנסות שוב.');
   const table = candidates[0], width = table.rows[table.index].cells.length;
   const accepted = [], issues = [];
   let rejected = 0;
@@ -264,7 +266,7 @@ async function parse(buffer) {
     if (heading) {
       if (Object.keys(heading).length !== Object.keys(table.columns).length ||
           Object.keys(table.columns).some(key => heading[key] !== table.columns[key]))
-        throw Error('סדר הכותרות משתנה בתוך גיליון האקסל. יש לייצא טבלת מערכת שעות אחת עם סדר עמודות קבוע.');
+        throw Error('סדר הכותרות משתנה בתוך גיליון האקסל. יש לייצא טבלת ' + tableLabel + ' אחת עם סדר עמודות קבוע.');
       if (Object.values(heading).some(index => row.cells[index].formula || row.cells[index].invalid)) throw badXml();
       accepted.push({cells, row: row.row}); continue;
     }
@@ -273,7 +275,7 @@ async function parse(buffer) {
     const used = Object.values(table.columns).map(index => row.cells[index]).filter(Boolean);
     if (used.some(cell => cell.formula)) message = 'השורה כוללת נוסחת אקסל בשדה מיובא ולא נכללה. יש להמיר את הנוסחה לערך ולייבא שוב.';
     else if (used.some(cell => cell.invalid)) message = 'השורה כוללת ערך אקסל שאינו נתמך בשדה מיובא ולא נכללה.';
-    if (!message) {
+    if (!message && mode === 'schedule') {
       for (const key of ['time', 'end']) {
         const index = table.columns[key], cell = row.cells[index];
         if (cell && cell.numeric) {

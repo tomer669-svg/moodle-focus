@@ -11,15 +11,22 @@ const fixture = require('./helpers/xlsx-fixtures.cjs');
 const {parts, zip, sheet, dataRow, inline, number, MAIN} = fixture;
 function context(overrides = {}) {
   const ctx = vm.createContext({ArrayBuffer, Uint8Array, Uint32Array, DataView, TextEncoder, TextDecoder, Blob, DecompressionStream, DOMParser: PythonDOMParser, ...overrides});
-  for (const file of ['midanet-import.js', 'midanet-xlsx.js'])
+  for (const file of ['midanet-import.js', 'midanet-grades.js', 'midanet-xlsx.js'])
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../moodle-local', file), 'utf8'), ctx);
   return ctx;
 }
 const normal = context();
-async function parse(bytes, ctx = normal) {
+async function parse(bytes, ctx = normal, mode) {
   const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-  return JSON.parse(JSON.stringify(await ctx.MFMidanetXlsx.parse(buffer)));
+  return JSON.parse(JSON.stringify(await ctx.MFMidanetXlsx.parse(buffer, mode)));
 }
+const parseGrades = bytes => parse(bytes, normal, 'grades');
+// This is a deliberately fictional grade schema; the official grade export
+// has not been inspected. Numeric cells retain their lexical display values.
+const gradeHeaders = ['שם הקורס', 'קוד קורס', 'סמסטר', 'שנת לימודים', 'ציון', 'נקודות זכות', 'סטטוס', 'מועד', 'תעודת זהות'];
+const gradeHeader = (r = 2) => `<row r="${r}">${gradeHeaders.map((label, i) => inline(String.fromCharCode(65 + i) + r, label)).join('')}</row>`;
+const gradeRow = (r = 3, grade = '87.5', code = '000123') => `<row r="${r}">${inline('A' + r, 'קורס ציונים לדוגמה')}${inline('B' + r, code)}${inline('C' + r, 'א')}${inline('D' + r, '2026')}${number('E' + r, grade, '1')}${number('F' + r, '3.5', '1')}${inline('G' + r, '')}${inline('H' + r, 'א')}${inline('I' + r, 'PRIVATE FICTIONAL VALUE')}</row>`;
+const gradeSheet = (rows = gradeRow()) => `<worksheet xmlns="${MAIN}"><sheetData><row r="1">${inline('A1', 'PRIVATE FICTIONAL PREAMBLE')}</row>${gradeHeader()}${rows}</sheetData></worksheet>`;
 function directoryOffset(bytes) {return bytes.readUInt32LE(bytes.length - 6);}
 function alterPart(bytes, name, edit) {
   const copy = Buffer.from(bytes);
@@ -169,4 +176,54 @@ test('inflation and input limits hold even when declared uncompressed sizes lie'
 test('missing native browser APIs provide a useful import error', async () => {
   await assert.rejects(parse(zip(parts()), context({DOMParser: undefined})), /לעדכן את Chrome|מאקסל/);
   await assert.rejects(parse(zip(parts()), context({DecompressionStream: undefined})), /לעדכן את Chrome|מאקסל/);
+});
+
+test('explicit schedule mode remains identical to the backward-compatible default', async () => {
+  const input = zip(parts());
+  assert.deepEqual(await parse(input, normal, 'schedule'), await parse(input));
+});
+
+test('grades mode retains numeric grades, fractional values, credits, and course codes without time formatting', async () => {
+  const numericCode = gradeRow(3).replace(/<c r="B3"[^>]*>.*?<\/c>/, number('B3', '123456', '1'));
+  const result = await parseGrades(zip(parts({sheet: gradeSheet(numericCode + gradeRow(4, '0', '000124') + gradeRow(5, '0.5', '000125'))})));
+  assert.equal(result.records.length, 3);
+  assert.equal(result.sourceRows, 3);
+  assert.deepEqual(result.issues, []);
+  assert.deepEqual(result.records.map(record => record.grade), ['87.5', '0', '0.5']);
+  assert.deepEqual(result.records.map(record => record.credits), ['3.5', '3.5', '3.5']);
+  assert.deepEqual(result.records.map(record => record.courseCode), ['123456', '000124', '000125']);
+  assert.deepEqual(Object.keys(result).sort(), ['duplicateCount', 'issues', 'records', 'sourceRows']);
+  assert.ok(!JSON.stringify(result).includes('PRIVATE'));
+  assert.ok(!JSON.stringify(result).includes('Fictional schedule'));
+});
+
+test('modes never autodetect or fall back to the other parser', async () => {
+  await assert.rejects(parse(zip(parts({sheet: gradeSheet()}))), /טבלת מערכת שעות/);
+  await assert.rejects(parseGrades(zip(parts())), /טבלת ציונים/);
+  await assert.rejects(parse(zip(parts()), normal, 'auto'), /סוג ייבוא/);
+  const missing = context();
+  vm.runInContext('globalThis.MFMidanetGrades = undefined;', missing);
+  await assert.rejects(parse(zip(parts({sheet: gradeSheet()})), missing, 'grades'), /קורא הציונים לא נטען/);
+  assert.equal((await parse(zip(parts()), missing)).lessons.length, 1);
+});
+
+test('grade formula rows are excluded with physical source rows and unsupported values stay errors', async () => {
+  const formula = gradeRow(8).replace(/<c r="E8"[^>]*>.*?<\/c>/, '<c r="E8"><f>90+5</f><v>95</v></c>');
+  const error = gradeRow(12).replace(/<c r="E12"[^>]*>.*?<\/c>/, '<c r="E12" t="e"><v>#VALUE!</v></c>');
+  const result = await parseGrades(zip(parts({sheet: gradeSheet(gradeRow(3) + formula + error)})));
+  assert.equal(result.records.length, 1);
+  assert.equal(result.sourceRows, 3);
+  assert.deepEqual(result.issues.map(issue => issue.row), [8, 12]);
+  assert.match(result.issues[0].message, /נוסחת אקסל/);
+  assert.match(result.issues[1].message, /אינו נתמך/);
+});
+
+test('grades mode keeps the single-table and stable-header guarantees', async () => {
+  await assert.rejects(parseGrades(zip(parts({sheet: gradeSheet(), secondSheet: gradeSheet()}))), /ציונים ביותר מגיליון/);
+  const changed = gradeHeader(4).replace('שם הקורס', 'TEMP').replace('קוד קורס', 'שם הקורס').replace('TEMP', 'קוד קורס');
+  await assert.rejects(parseGrades(zip(parts({sheet: gradeSheet(gradeRow(3) + changed + gradeRow(5))}))), /סדר הכותרות/);
+  const repeated = await parseGrades(zip(parts({sheet: gradeSheet(gradeRow(3) + gradeHeader(4) + gradeRow(5))})));
+  assert.equal(repeated.records.length, 1);
+  assert.equal(repeated.duplicateCount, 1);
+  assert.equal(repeated.sourceRows, 2);
 });

@@ -93,8 +93,8 @@ def main():
         return page.evaluate("key => MFStudy46.forAccount(state.study46, key).midanet", account)
 
     def open_import(page):
-        navigate(page, "למידה")
-        page.get_by_role("button", name="מידע־נט", exact=True).click()
+        navigate(page, "מידע־נט")
+        page.get_by_role("button", name="ייבוא מערכת שעות", exact=True).click()
         expect(page.get_by_role("heading", name="ייבוא מערכת שעות ממידע־נט", exact=True)).to_be_visible()
 
     def file_preview(page, text, name="fictional-timetable.csv"):
@@ -110,6 +110,7 @@ def main():
         page.locator(".midanet-import-form button[type=submit]").click()
         expect(page.locator(".midanet-import-form")).to_have_count(0)
         expect(page.locator("#status")).to_contain_text("נשמרו")
+        page.wait_for_function("state.tab === 'calendar'")
 
     try:
         with sync_playwright() as p:
@@ -192,8 +193,13 @@ def main():
 
             navigate(page, "בית")
             expect(page.locator(".midanet-lesson")).to_contain_text("קורס ניסוי פיקטיבי היום")
+            navigate(page, "למידה")
+            page.get_by_role("button", name="מערכת שעות", exact=True).click()
+            page.get_by_label("בחירת תאריך", exact=True).fill(dates["today"])
+            page.get_by_label("בחירת תאריך", exact=True).dispatch_event("change")
+            expect(page.locator(".midanet-lesson")).to_contain_text("קורס ניסוי פיקטיבי היום")
             navigate(page, "לוח שנה")
-            page.locator(".day.now").click()
+            page.get_by_role("button", name="היום", exact=True).click()
             expect(page.locator(".midanet-lesson")).to_contain_text("קורס ניסוי פיקטיבי היום")
             passed("saved import appears on home, daily schedule, and calendar")
 
@@ -216,7 +222,7 @@ def main():
             page.get_by_label("מצב תצוגה", exact=True).select_option("dark")
             expect(page.locator("html")).to_have_attribute("data-mf-dark", "true")
             navigate(page, "לוח שנה")
-            page.locator(".day.now").click()
+            page.get_by_role("button", name="היום", exact=True).click()
             screenshot(page, "02-calendar-dark.png")
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             passed("dark-mode calendar renders without document overflow")
@@ -312,12 +318,14 @@ def main():
             observe(popup)
             popup.set_viewport_size({"width": 720, "height": 585})
             popup.goto(base + "popup.html")
-            navigate(popup, "למידה")
-            popup.get_by_role("button", name="מידע־נט", exact=True).click()
+            navigate(popup, "מידע־נט")
+            expect(popup.get_by_role("heading", name="מידע־נט במרכז הלמידה", exact=True)).to_be_visible()
+            assert popup.evaluate("__openedTabs.length") == 0
+            popup.get_by_role("button", name="פתיחת מרכז מידע־נט בלשונית מלאה", exact=True).click()
             assert popup.evaluate("__openedTabs.length") == 1
-            assert popup.evaluate("__openedTabs[0]").endswith("/workspace.html")
+            assert popup.evaluate("__openedTabs[0]").endswith("/workspace.html?midanet=schedule")
             assert popup.evaluate("document.documentElement.scrollWidth <= innerWidth")
-            passed("720px popup routes import to full workspace tab")
+            passed("720px popup exposes Mida-net hub and can open its full workspace tab")
 
             assert report["page_errors"] == [], report["page_errors"]
             assert report["external_requests"] == [], report["external_requests"]

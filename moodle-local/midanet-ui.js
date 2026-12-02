@@ -6,6 +6,11 @@ const portal = 'https://wwwi.colman.ac.il/yedion/fireflyweb.aspx';
 const account = () => /^\d{1,15}$/.test(String(state.account || '')) ? String(state.account) : '';
 const imported = () => S.forAccount(state.study46, state.account).midanet;
 let draft = null;
+let section = 'schedule';
+try {
+  const requested = new URLSearchParams(location.search).get('midanet');
+  if (['schedule', 'grades', 'appearance'].includes(requested)) section = requested;
+} catch {}
 
 function freshDraft() {
   const saved = imported();
@@ -39,12 +44,34 @@ function field(label, type, value) {
   return {wrap, control};
 }
 function shortDate(value) { return dateFmt(new Date(value + 'T12:00:00')); }
-function open() {
+function open(requested = 'schedule') {
+  section = ['schedule', 'grades', 'appearance'].includes(requested) ? requested : 'schedule';
+  if (section !== 'grades') globalThis.MFMidanetGradesUI?.hide();
   if (globalThis.MF_DEMO || document.body.classList.contains('mf-workspace-page')) {
-    globalThis.MFStudyUI46.open('midanet');
+    go('midanet');
   } else {
-    (globalThis.MFPlatform || chrome).tabs.create({url: (globalThis.MFPlatform || chrome).runtime.getURL('workspace.html')});
+    (globalThis.MFPlatform || chrome).tabs.create({url: (globalThis.MFPlatform || chrome).runtime.getURL('workspace.html') + '?midanet=' + section});
   }
+}
+function renderHub() {
+  const p = panel('מידע־נט במרכז הלמידה');
+  p.append(nodes('p', '', 'מערכת שעות וציונים מגיעים לכאן באמצעות ייבוא קובץ. כפתור סנכרון Moodle מעדכן את נתוני Moodle בלבד.'),
+    nodes('p', 'muted', 'פתיחת מידע־נט מאפשרת להוריד דוחות ולהשתמש באתר הרשמי; היא אינה מעבירה את הנתונים לתוסף.'));
+  const nav = nodes('div', 'study-nav midanet-hub-nav');
+  for (const [key, label] of [['schedule', 'ייבוא מערכת שעות'], ['grades', 'הציונים שלי'], ['appearance', 'מראה מידע־נט']]) {
+    const button = b(label, () => {
+      if (section === 'grades' && key !== 'grades') globalThis.MFMidanetGradesUI?.hide();
+      section = key; render();
+    }, 'study-action' + (section === key ? ' active' : ''));
+    button.setAttribute('aria-pressed', String(section === key)); nav.append(button);
+  }
+  p.append(nav);
+  if (!globalThis.MF_DEMO && !document.body.classList.contains('mf-workspace-page'))
+    p.append(b('פתיחת מרכז מידע־נט בלשונית מלאה', () => open(section)));
+  main.append(p);
+  if (section === 'grades') globalThis.MFMidanetGradesUI.render();
+  else if (section === 'appearance') globalThis.MFMidanetAppearanceUI.render();
+  else renderImport();
 }
 function lessonRow(lesson) {
   const row = nodes('div', 'study-resource midanet-lesson');
@@ -68,6 +95,7 @@ function summary() {
       ' · יובא ב־' + stamp(new Date(data.importedAt))),
     nodes('p', 'muted', 'זהו עותק מקומי. שינוי במידע־נט יופיע כאן לאחר ייבוא חדש.'),
     b('ניהול הייבוא', open, 'study-action'));
+  box.append(b('פתיחת השיעורים ביומן', () => goToCalendar(globalThis.MFStudyUI46.nextImportedDate() || data.startDate), 'study-action'));
   return box;
 }
 async function assertAccount(expected) {
@@ -98,6 +126,11 @@ function renderImport() {
   p.append(nodes('p', '', 'בחר את קובץ האקסל (XLSX) שהורדת ממידע־נט. אפשר גם להדביק טבלה עם כותרות או לבחור קובץ CSV / TSV.'),
     nodes('p', 'muted', 'השיעורים יופיעו בבית, במערכת השעות ובלוח השנה. הייבוא נשמר במחשב ומשויך לחשבון Moodle הנוכחי.'),
     nodes('p', 'muted', 'לקובצי XLS ישנים: פתח באקסל ושמור כ־XLSX, או העתק את התאים והדבק כאן.'));
+  const steps = nodes('ol', 'midanet-steps');
+  ['במידע־נט: מערכת שעות ← רשימת מערכת שעות ← הפקת דו״ח אקסל.',
+    'בחר כאן את הקובץ ובדוק את השיעורים בתצוגה המקדימה.',
+    'סמן את הסמסטרים והשיעורים, קבע טווח תאריכים ולחץ שמירת מערכת השעות.'].forEach(text => steps.append(nodes('li', '', text)));
+  p.append(steps);
   const controls = nodes('div', 'quick');
   if (!globalThis.MF_DEMO) controls.append(b('פתיחת מידע־נט', () => (globalThis.MFPlatform || chrome).tabs.create({url: portal})));
   controls.append(b('טען טבלת דוגמה', () => {
@@ -236,6 +269,7 @@ function drawPreview(host, data) {
       const check = nodes('input', 'study-check'); check.type = 'checkbox';
       check.setAttribute('aria-label', 'בחירת סמסטר ' + (semester || 'ללא ציון סמסטר'));
       check.onchange = () => {
+        data.revision++;
         lessons.forEach(lesson => check.checked ? data.selected.add(lesson.id) : data.selected.delete(lesson.id));
         rowControls.forEach(({lesson, check: rowCheck}) => {rowCheck.checked = data.selected.has(lesson.id);});
         refreshCount();
@@ -263,7 +297,7 @@ function drawPreview(host, data) {
     const label = nodes('label', 'midanet-preview-row');
     const check = nodes('input', 'study-check'); check.type = 'checkbox'; check.checked = data.selected.has(lesson.id);
     check.setAttribute('aria-label', 'ייבוא ' + lesson.title + ' ביום ' + days[lesson.weekday] + ' בשעה ' + lesson.time);
-    check.onchange = () => { if (check.checked) data.selected.add(lesson.id); else data.selected.delete(lesson.id); refreshCount(); };
+    check.onchange = () => { data.revision++; if (check.checked) data.selected.add(lesson.id); else data.selected.delete(lesson.id); refreshCount(); };
     rowControls.push({lesson, check});
     const body = nodes('div', 'study-resource-main'); body.append(nodes('strong', '', lesson.title));
     const details = nodes('div', 'muted');
@@ -279,9 +313,9 @@ function drawPreview(host, data) {
   const name = field('שם המערכת (אופציונלי)', 'text', data.label); name.control.maxLength = 80;
   const start = field('תחילת הטווח', 'date', data.startDate), end = field('סיום הטווח', 'date', data.endDate);
   start.control.required = end.control.required = true;
-  name.control.oninput = () => {data.label = name.control.value;};
-  start.control.oninput = () => {data.startDate = start.control.value;};
-  end.control.oninput = () => {data.endDate = end.control.value;};
+  name.control.oninput = () => {data.label = name.control.value; data.revision++;};
+  start.control.oninput = () => {data.startDate = start.control.value; data.revision++;};
+  end.control.oninput = () => {data.endDate = end.control.value; data.revision++;};
   form.append(name.wrap, start.wrap, end.wrap,
     nodes('p', 'muted midanet-form-note', 'אותו טווח תאריכים יחול על כל השיעורים שסימנת. השיעורים יחזרו בכל שבוע בתוך הטווח. ימי חופשה וביטולים יש לבדוק במידע־נט.'));
   if (saved.lessons.length) form.append(nodes('p', 'midanet-form-note', 'השמירה תחליף את ' + saved.lessons.length + ' השיעורים שיובאו קודם. השיעורים האישיים יישארו.'));
@@ -302,12 +336,12 @@ function drawPreview(host, data) {
       state.study46 = await S.importMidanet(data.account, value);
       if (draft !== data || account() !== data.account || data.revision !== revision || data.preview !== result) return;
       draft = null;
-      globalThis.MFStudyUI46.open('schedule', firstDay(value));
-      status('נשמרו ' + lessons.length + ' שיעורים ממידע־נט. אפשר לראות אותם גם בלוח השנה.', 'good');
+      goToCalendar(globalThis.MFStudyUI46.nextImportedDate() || firstDay(value));
+      status('נשמרו ' + lessons.length + ' שיעורים ממידע־נט. מוצג כעת היומן עם מערכת השעות המיובאת.', 'good');
     } catch (err) { error.textContent = err.message || 'לא ניתן לשמור. נסה שוב.'; refreshCount(); }
   };
   refreshCount(); p.append(form); host.append(p);
 }
 
-globalThis.MFMidanetUI = {open, render: renderImport, lessonRow, summary, example};
+globalThis.MFMidanetUI = {open, render: renderHub, lessonRow, summary, example};
 })();

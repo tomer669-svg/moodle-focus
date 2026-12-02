@@ -44,8 +44,31 @@ function validateMidanet(x){
 }
 // Persisted and restored imports fail closed as a whole; the import action below reports validation errors.
 function normalizeMidanet(x){try{return validateMidanet(x)}catch{return emptyMidanet()}}
-function profile(x){x=obj(x);const notes={},done={},pins={};for(const [k,v] of Object.entries(obj(x.notes)).slice(0,1000))if(id(k)&&typeof v==='string')notes[k]=v.slice(0,12000);for(const [k,v] of Object.entries(obj(x.done)).slice(0,15000)){const href=link(k);if(href&&v===true)done[href]=true}for(const v of Object.values(obj(x.pins)).slice(0,3000)){const r=resource(v,v?.cid);if(r)pins[r.href]=r}const lessons=arr(x.lessons).slice(0,1000).map(normalizeLesson).filter(Boolean);return {notes,done,pins,lessons:[...new Map(lessons.map(l=>[l.id,l])).values()],midanet:normalizeMidanet(x.midanet)}}
-function normalize(x){x=obj(x);const profiles={};for(const [k,v] of Object.entries(obj(x.profiles)).slice(0,30))if(k==='local'||id(k)){profiles[k]=profile(v);if(k==='local')profiles[k].midanet=emptyMidanet()}return {mode:modes.includes(x.mode)?x.mode:'light',notify:x.notify===true,profiles}}
+const emptyMidanetGrades=()=>({records:[],importedAt:0,label:''});
+function validateMidanetGrades(x){
+ if(!x||typeof x!=='object'||Array.isArray(x)||!Array.isArray(x.records)||!x.records.length||x.records.length>500)throw Error('יש לייבא בין רשומה אחת ל־500 רשומות ציונים.');
+ if(!Number.isSafeInteger(x.importedAt)||x.importedAt<=0||x.importedAt>8640000000000000)throw Error('זמן ייבוא הציונים אינו תקין.');
+ const records=[],seen=new Set(),ids=new Map();
+ for(const raw of x.records){
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('רשומת ציון אינה תקינה.');
+  const key=midanetText(raw.id,100,true);
+  if(!/^[a-zA-Z0-9_-]+$/.test(key))throw Error('מזהה רשומת הציון אינו תקין.');
+  let credits=null;
+  if(raw.credits!=null&&raw.credits!==''){
+   if(typeof raw.credits!=='string'||!/^(?:0|[1-9]\d{0,2})(?:\.\d{1,3})?$/.test(raw.credits))throw Error('נקודות הזכות אינן מספר תקין.');
+   credits=String(Number(raw.credits));
+  }
+  const r={id:key,title:midanetText(raw.title,250,true),courseCode:midanetText(raw.courseCode,64,true),semester:midanetText(raw.semester,60),year:midanetText(raw.year,40),grade:midanetText(raw.grade,80),credits,status:midanetText(raw.status,80),attempt:midanetText(raw.attempt,60),cid:null};
+  const identity=JSON.stringify([r.title,r.courseCode,r.semester,r.year,r.grade,r.credits,r.status,r.attempt]);
+  if(ids.has(key)&&ids.get(key)!==identity)throw Error('מזהה רשומת ציון כפול עם פרטים שונים.');
+  ids.set(key,identity);
+  if(!seen.has(identity)){seen.add(identity);records.push(r)}
+ }
+ return {records,importedAt:x.importedAt,label:midanetText(x.label,120)};
+}
+function normalizeMidanetGrades(x){try{return validateMidanetGrades(x)}catch{return emptyMidanetGrades()}}
+function profile(x){x=obj(x);const notes={},done={},pins={};for(const [k,v] of Object.entries(obj(x.notes)).slice(0,1000))if(id(k)&&typeof v==='string')notes[k]=v.slice(0,12000);for(const [k,v] of Object.entries(obj(x.done)).slice(0,15000)){const href=link(k);if(href&&v===true)done[href]=true}for(const v of Object.values(obj(x.pins)).slice(0,3000)){const r=resource(v,v?.cid);if(r)pins[r.href]=r}const lessons=arr(x.lessons).slice(0,1000).map(normalizeLesson).filter(Boolean);return {notes,done,pins,lessons:[...new Map(lessons.map(l=>[l.id,l])).values()],midanet:normalizeMidanet(x.midanet),midanetGrades:normalizeMidanetGrades(x.midanetGrades)}}
+function normalize(x){x=obj(x);const profiles={};for(const [k,v] of Object.entries(obj(x.profiles)).slice(0,30))if(k==='local'||id(k)){profiles[k]=profile(v);if(k==='local'){profiles[k].midanet=emptyMidanet();profiles[k].midanetGrades=emptyMidanetGrades()}}return {mode:modes.includes(x.mode)?x.mode:'light',notify:x.notify===true,profiles}}
 const forAccount=(x,a)=>profile(normalize(x).profiles[ak(a)]);
 let queue=Promise.resolve();
 function change(fn){const t=queue.catch(()=>{}).then(async()=>{const s=normalize((await (globalThis.MFPlatform||chrome).storage.local.get(KEY))[KEY]);fn(s);const n=normalize(s);await (globalThis.MFPlatform||chrome).storage.local.set({[KEY]:n});return n});queue=t;return t}
@@ -61,6 +84,12 @@ async function importMidanet(account,data){
  return change(s=>{if(!s.profiles[account]&&Object.keys(s.profiles).length>=30)throw Error('לא ניתן להוסיף חשבון נוסף לאחסון המקומי.');const p=profile(s.profiles[account]);p.midanet=batch;s.profiles[account]=p});
 }
 async function clearMidanet(account){account=id(account);if(!account)throw Error('יש לבחור חשבון Moodle תקין.');return changeProfile(account,p=>{p.midanet=emptyMidanet()})}
+async function importMidanetGrades(account,data){
+ account=id(account);if(!account)throw Error('יש לסנכרן חשבון Moodle לפני ייבוא ציונים.');
+ const batch=validateMidanetGrades({...obj(data),importedAt:Date.now()});
+ return change(s=>{if(!s.profiles[account]&&Object.keys(s.profiles).length>=30)throw Error('לא ניתן להוסיף חשבון נוסף לאחסון המקומי.');const p=profile(s.profiles[account]);p.midanetGrades=batch;s.profiles[account]=p});
+}
+async function clearMidanetGrades(account){account=id(account);if(!account)throw Error('יש לבחור חשבון Moodle תקין.');return changeProfile(account,p=>{p.midanetGrades=emptyMidanetGrades()})}
 const dark=(mode,system=false)=>mode==='dark'||mode==='system'&&system;
 function progress(items,p,cid){const eligible=items.filter(r=>r.cid===String(cid)&&!['assign','quiz','forum','workshop','course'].includes(r.type));const total=eligible.length,done=eligible.filter(r=>p.done[r.href]).length;return {done,total,percent:total?Math.round(100*done/total):null}}
 const meeting=e=>/zoom|bigbluebutton|teams|meeting|webex/i.test(e.type||'')||/מפגש זום|מפגש מקוון|\bzoom\b/i.test(e.title||'');
@@ -71,5 +100,5 @@ function notices(items,prev,now=Date.now()){const seen=new Set(arr(prev?.seen)),
 const FORMAT='Moodle Focus personal backup';
 function backup(s,account){return {format:FORMAT,version:1,created:new Date().toISOString(),account:ak(account),theme:s.mfTheme42||{},courseView:s.mfCourseView43||{},tasks:arr(s.mfPersonal4),marks:Object.values(obj(s.mfLocalMarks41)).filter(m=>ak(m?.account)===ak(account)),study:{mode:normalize(s[KEY]).mode,profile:forAccount(s[KEY],account)}}}
 function restore(d,account,existing){if(!d||d.format!==FORMAT||d.version!==1||d.account!==ak(account))throw Error('Account mismatch');if(!Array.isArray(d.tasks)||!Array.isArray(d.marks)||!d.study||!d.theme||!d.courseView)throw Error('Invalid backup');const theme={background:hex(d.theme.background)?d.theme.background:'#F6F6FA',colors:{}};for(const [k,v] of Object.entries(obj(d.theme.colors)).slice(0,1000))if(id(k)&&hex(v))theme.colors[k]=v;const cv=obj(d.courseView),unique=a=>[...new Set(arr(a).map(id).filter(Boolean))].slice(0,1000);const courseView={order:unique(cv.order),hidden:unique(cv.hidden),details:cv.details!==false,size:['small','medium','large'].includes(cv.size)?cv.size:'medium'};const tasks=d.tasks.slice(0,5000).filter(t=>str(t?.id,100)&&str(t?.title,200)).map(t=>({id:str(t.id,100),title:str(t.title,200),date:dayValid(t.date)?t.date:'',done:t.done===true}));const marks={...obj(existing.mfLocalMarks41)};for(const k of Object.keys(marks))if(ak(marks[k]?.account)===ak(account))delete marks[k];for(const m of d.marks.slice(0,10000)){const href=link(m?.href);if(!href||!href.includes('/mod/assign/view.php?'))continue;const accountValue=id(account),key=(accountValue||'local')+'|'+href+'|personal';marks[key]={href,title:str(m.title),course:str(m.course),date:typeof m.date==='string'&&Number.isFinite(Date.parse(m.date))?new Date(m.date).toISOString():null,account:accountValue,at:Number.isFinite(m.at)?m.at:Date.now()}}const study=normalize(existing[KEY]);study.mode=modes.includes(d.study.mode)?d.study.mode:study.mode;study.profiles[ak(account)]=profile(d.study.profile);return {mfTheme42:theme,mfCourseView43:courseView,mfPersonal4:tasks,mfLocalMarks41:marks,[KEY]:normalize(study)}}
-globalThis.MFStudy46={KEY,link,resource,indexSections,kind,resources,normalize,forAccount,change,changeProfile,setDone,pin,note,lesson,removeLesson,importMidanet,clearMidanet,normalizeMidanet,dark,progress,dayKey,dayValid,timeValid,scheduleFor,assignmentEvents,urgent,notices,backup,restore,normalizeLesson};
+globalThis.MFStudy46={KEY,link,resource,indexSections,kind,resources,normalize,forAccount,change,changeProfile,setDone,pin,note,lesson,removeLesson,importMidanet,clearMidanet,normalizeMidanet,importMidanetGrades,clearMidanetGrades,normalizeMidanetGrades,dark,progress,dayKey,dayValid,timeValid,scheduleFor,assignmentEvents,urgent,notices,backup,restore,normalizeLesson};
 })();

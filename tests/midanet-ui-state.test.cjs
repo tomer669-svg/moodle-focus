@@ -77,7 +77,9 @@ function harness() {
     stamp: value => value.toISOString(),
     confirm: () => true,
     status: (...values) => messages.push(values),
-    MFStudyUI46: {open: (...values) => opened.push(values)},
+    go(tab) { state.tab = tab; render(); },
+    goToCalendar(date) { state.tab = 'calendar'; opened.push(['calendar', date]); main.replaceChildren(); },
+    MFStudyUI46: {open: (...values) => opened.push(values), nextImportedDate: () => ''},
     MFMidanetXlsx: {async parse() { throw Error('Spreadsheet parser not configured in this state test'); }},
   });
   for (const name of ['study-core.js', 'midanet-import.js', 'midanet-ui.js']) vm.runInContext(source(name), context, {filename: name});
@@ -128,7 +130,7 @@ test('multiple exact semester labels require explicit selection and can combine 
   h.validDates();
   await h.submit();
   assert.deepEqual(h.profile(ACCOUNT).midanet.lessons.map(item => item.semester), ['א', 'א', 'שנתי א']);
-  assert.equal(h.opened[0][0], 'schedule');
+  assert.equal(h.opened[0][0], 'calendar');
 });
 
 test('group controls reflect partial selection and preserve deselections in other groups', () => {

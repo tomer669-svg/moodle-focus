@@ -1,5 +1,5 @@
 'use strict';
-importScripts('focus-utils.js','study-core.js','study-notify.js');
+importScripts('focus-utils.js','study-core.js','study-notify.js','midanet-appearance-worker.js');
 
 const HOME='https://moodle.colman.ac.il/my/',ORIGIN='https://moodle.colman.ac.il';
 const STATE='mfSyncState41',CACHE='mfPopupCache4',ALARM='mfAutoSync41';
