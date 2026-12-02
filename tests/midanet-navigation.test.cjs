@@ -34,6 +34,10 @@ function imported(overrides = {}) {
     lessons: [{id: 'fictional-lesson', title: 'קורס פיקטיבי', courseCode: '00001', semester: 'א',
       weekday: 1, time: '09:00', end: '11:00', room: 'כיתה לדוגמה', lecturer: '', campus: '', cid: null}], ...overrides};
 }
+function datedLesson(date, overrides = {}) {
+  return {...imported().lessons[0], id: 'dated-' + date, date,
+    weekday: new NativeDate(date + 'T12:00:00').getDay(), ...overrides};
+}
 async function harness(account = '101') {
   const ids = Object.fromEntries(['main', 'nav', 'sync', 'settings', 'demo', 'status'].map(id => [id, new Element(id)]));
   const body = new Element('body'), documentElement = new Element('html');
@@ -105,6 +109,21 @@ test('home distinguishes Moodle sync from a missing imported timetable and offer
   assert.equal(h.counters.open, 1);
 });
 
+test('a completed partial scan without identity shows recovery and still offers a local timetable preview', async () => {
+  const h = await harness(null);
+  await h.emit({mfSyncState41:{phase:'ready',failed:1,at:fixedNow}});
+  assert.match(h.ids.status.textContent, /חשבון המשתמש לא זוהה/);
+  assert.equal(h.ids.status.className, 'warn');
+  assert.match(h.ids.main.textContent, /שמירה דורשת זיהוי חשבון/);
+  h.findButton('בחירת קובץ מערכת שעות').click();
+  assert.equal(h.counters.open, 1);
+  await h.findButton('זיהוי החשבון מחדש').click();
+  assert.deepEqual(clone(h.runtimeMessages.at(-1)), {type:'mfStart41',force:true,interactive:true});
+  await h.emit({mfPopupCache4:{account:'101',courses:[],events:[],at:fixedNow+1}});
+  assert.doesNotMatch(h.ids.status.textContent, /חשבון המשתמש לא זוהה/);
+  assert.match(h.ids.main.textContent, /טרם יובאה מערכת שעות/);
+});
+
 test('import count and date range remain visible when today has no imported class', async () => {
   const h = await harness();
   h.setImported(imported({startDate: '2030-02-01', endDate: '2030-03-31'}));
@@ -162,6 +181,46 @@ test('next imported day respects term start/end and skips meetings that have end
   assert.equal(ui.nextImportedDate(new NativeDate('2030-01-01T11:00:00')), '');
 });
 
+test('dated meetings keep their exact future date and are bounded by the saved range', async () => {
+  const h = await harness(), ui = h.context.MFStudyUI46;
+  h.setImported(imported({lessons: [datedLesson('2030-01-16')]}));
+  assert.equal(ui.nextImportedDate(new NativeDate('2030-01-01T10:00:00')), '2030-01-16');
+  assert.equal(ui.nextImportedDate(new NativeDate('2030-01-17T10:00:00')), '');
+  h.setImported(imported({startDate: '2030-02-01', endDate: '2030-02-20', lessons: [datedLesson('2030-02-20')]}));
+  assert.equal(ui.nextImportedDate(new NativeDate('2030-01-01T10:00:00')), '2030-02-20');
+  assert.equal(ui.nextImportedDate(new NativeDate('2030-02-20T10:30:00')), '2030-02-20');
+  assert.equal(ui.nextImportedDate(new NativeDate('2030-02-21T10:00:00')), '');
+});
+
+test('an ended dated meeting is never rolled forward by a week', async () => {
+  const h = await harness(), ui = h.context.MFStudyUI46;
+  h.setImported(imported({lessons: [datedLesson('2030-01-01')]}));
+  assert.equal(ui.nextImportedDate(new NativeDate('2030-01-01T10:30:00')), '2030-01-01');
+  assert.equal(ui.nextImportedDate(new NativeDate('2030-01-01T11:00:00')), '');
+  assert.equal(ui.nextImportedDate(new NativeDate('2030-01-08T10:00:00')), '');
+});
+
+test('mixed imports select the earliest remaining dated or recurring meeting', async () => {
+  const h = await harness(), ui = h.context.MFStudyUI46;
+  h.setImported(imported({lessons: [
+    datedLesson('2030-01-01', {end: '09:30'}), datedLesson('2030-01-10'), imported().lessons[0],
+  ]}));
+  assert.equal(ui.nextImportedDate(new NativeDate('2030-01-01T10:00:00')), '2030-01-07');
+  assert.equal(ui.nextImportedDate(new NativeDate('2030-01-07T12:00:00')), '2030-01-10');
+  assert.equal(ui.nextImportedDate(new NativeDate('2030-01-10T12:00:00')), '2030-01-14');
+});
+
+test('import status distinguishes dated meetings from recurring lessons, including mixed imports', async () => {
+  const h = await harness();
+  h.setImported(imported({lessons: [datedLesson('2030-01-16'), datedLesson('2030-01-17')]}));
+  h.context.go('home');
+  assert.match(h.ids.main.textContent, /2 מפגשים מתוארכים ממידע־נט/);
+  assert.doesNotMatch(h.ids.main.textContent, /שיעורים שבועיים/);
+  h.setImported(imported({lessons: [datedLesson('2030-01-16'), datedLesson('2030-01-17'), imported().lessons[0]]}));
+  h.context.go('calendar');
+  assert.match(h.ids.main.textContent, /2 מפגשים מתוארכים ו־1 שיעורים שבועיים ממידע־נט/);
+});
+
 test('the upcoming-day action jumps directly to a visible imported class', async () => {
   const h = await harness();
   h.setImported(imported({startDate: '2030-02-01'}));
@@ -171,6 +230,26 @@ test('the upcoming-day action jumps directly to a visible imported class', async
   assert.equal(h.state.selected.getMonth(), 1);
   assert.equal(h.state.selected.getDate(), 4);
   assert.equal(h.byClass('midanet-lesson').length, 1);
+});
+
+test('dated calendar jump, grid counts and selected details show only the exact date', async () => {
+  const h = await harness();
+  h.setImported(imported({lessons: [datedLesson('2030-01-16')]}));
+  h.context.go('home');
+  assert.equal(h.byClass('midanet-lesson').length, 0);
+  h.findButton('יום הלימודים הקרוב בלוח השנה').click();
+  assert.equal(h.state.tab, 'calendar');
+  assert.equal(h.state.selected.getMonth(), 0);
+  assert.equal(h.state.selected.getDate(), 16);
+  assert.equal(h.byClass('midanet-lesson').length, 1);
+  const day = number => h.byClass('day').find(node => node.children[0]?.textContent === String(number));
+  assert.match(day(16).attributes['aria-label'], / · 1 פריטים$/);
+  assert.match(day(9).attributes['aria-label'], / · 0 פריטים$/);
+  assert.match(day(23).attributes['aria-label'], / · 0 פריטים$/);
+  day(23).click();
+  assert.equal(h.state.selected.getDate(), 23);
+  assert.equal(h.byClass('midanet-lesson').length, 0);
+  assert.match(h.ids.main.textContent, /אין מועדים או שיעורים שמורים בתאריך הזה/);
 });
 
 test('same-account sync preserves the open hub while an account change redraws it', async () => {

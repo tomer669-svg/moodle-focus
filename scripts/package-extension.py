@@ -8,7 +8,7 @@ import zipfile
 root = Path(__file__).resolve().parents[1]
 source = root / 'moodle-local'
 manifest = json.loads((source / 'manifest.json').read_text())
-if manifest['version'] != '0.4.9':
+if manifest['version'] != '0.4.9.1':
     raise SystemExit('Update the package version/name before building another version.')
 files = sorted(p for p in source.rglob('*') if p.is_file() and
                (p.suffix in {'.js', '.html', '.css', '.json'} or p.parent.name == 'icons' and p.suffix == '.png'))
@@ -20,7 +20,7 @@ refs.extend(manifest['icons'].values())
 for ref in refs:
     if (source / ref) not in files:
         raise SystemExit(f'Missing packaged manifest reference: {ref}')
-output = root / 'dist' / 'Moodle_Focus_4.9_Development.zip'
+output = root / 'dist' / 'Moodle_Focus_4.9.1_Development.zip'
 output.parent.mkdir(exist_ok=True)
 with zipfile.ZipFile(output, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
     for path in files:

@@ -1,10 +1,12 @@
-# Development 4.9 — Mida-net center
+# Development 4.9.1 — Mida-net center
 
 Updated: 2 December 2026.
 
 This feature branch builds on the Moodle Focus 4.7 [privacy policy](PRIVACY_STORE.md). It adds user-initiated local timetable and grade imports and an optional appearance feature for the Mida-net website. It has not been submitted as a new Chrome Web Store version. The store package and its existing privacy policy remain unchanged.
 
-The user may choose a local XLSX workbook, paste a timetable, or choose a UTF-8 CSV/TSV file. File bytes, decoded cells and pasted text are processed in the current tab's memory for preview. After the user selects rows and saves, the extension stores only course title/code, semester, weekday, start/end time, classroom, lecturer and campus, together with the chosen date range and an import timestamp. Other table columns, preambles, workbook properties and the original file name are not saved. The importer does not evaluate formulas, load cell links, or send data to a server.
+The user may choose a local XLSX workbook, paste a timetable, or choose a UTF-8 CSV/TSV file. File bytes, decoded cells and pasted text are processed in the current tab's memory for preview. After the user selects rows and saves, the extension stores only course title/code, semester, weekday, explicit occurrence date when supplied, start/end time, classroom, lecturer and campus, together with the chosen date range and an import timestamp. Other table columns, preambles, workbook properties and the original file name are not saved. The importer does not evaluate formulas, load cell links, or send data to a server.
+
+A dated export retains each explicit occurrence date; it is not converted into a weekly recurrence. File/paste preview is available before Moodle account identification, but saving remains blocked. Identifying or changing an account clears that unbound preview rather than attaching it silently.
 
 Imported lessons are stored locally under the current Moodle account's study profile. A new import replaces that account's previous imported timetable; personal lessons remain separate. The imported timetable can be deleted from the Mida-net import screen. It is included in a user-requested local backup and can remain after logout.
 

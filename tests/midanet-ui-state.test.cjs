@@ -41,11 +41,11 @@ const rows = (items = [['א', 'קורס בדיקה ראשון']]) => [
 ].join('\n');
 const bytes = text => new TextEncoder().encode(text).buffer;
 
-function harness() {
-  let stored = {mfPopupCache4: {account: ACCOUNT}};
+function harness(initialAccount = ACCOUNT) {
+  let stored = {mfPopupCache4: {account: initialAccount}};
   let cacheGate = null, writeGate = null;
-  const writes = [], opened = [], messages = [];
-  const state = {account: ACCOUNT, study46: null};
+  const writes = [], opened = [], messages = [], openedTabs = [], refreshes = [];
+  const state = {account: initialAccount, study46: null};
   const main = new Element('main');
   const nodes = (tag, className = '', text) => new Element(tag, className, text);
   const local = {
@@ -68,7 +68,8 @@ function harness() {
   function render() { main.replaceChildren(); context.MFMidanetUI.render(); }
   context = vm.createContext({
     URL, Date, TextEncoder, TextDecoder, console, state, main, nodes, render,
-    MFPlatform: {storage: {local}, tabs: {async create() {}}, runtime: {getURL: value => value}},
+    MFPlatform: {storage: {local}, tabs: {async create(options) {openedTabs.push(clone(options));}}, runtime: {getURL: value => value}},
+    refresh: async force => {refreshes.push(force);},
     document: {body: {classList: {contains: value => value === 'mf-workspace-page'}}, createTextNode: text => nodes('#text', '', text)},
     b(text, fn, className = 'button') { const button = nodes('button', className, text); button.onclick = fn; return button; },
     panel(title) { const panel = nodes('section', 'panel'); panel.append(nodes('h2', '', title)); return panel; },
@@ -108,7 +109,7 @@ function harness() {
   function submit() { return form().onsubmit({preventDefault() {}}); }
   function validDates() { fill('תחילת הטווח', '2030-01-01'); fill('סיום הטווח', '2030-05-01'); }
   return {context, state, main, render, label, button, byClass, paste, check, fill, upload, form, submit, validDates,
-    writes, opened, messages,
+    writes, opened, messages, openedTabs, refreshes,
     saved: () => clone(stored),
     profile: account => clone(context.MFStudy46.forAccount(stored.mfStudy46, account)),
     delayAccountRead() { const gate = deferred(); cacheGate = gate; return gate; },
@@ -116,6 +117,84 @@ function harness() {
     switchAccount(account) { state.account = account; stored.mfPopupCache4.account = account; render(); },
   };
 }
+
+test('an unidentified account can choose and preview a timetable while saving stays blocked', async () => {
+  const h = harness(null);
+  const choose = h.button('בחירת קובץ Excel / CSV / TSV');
+  assert.equal(choose.disabled, false);
+  let clicked = false; h.label('בחירת קובץ מערכת שעות').onclick = () => {clicked = true;};
+  choose.click(); assert.equal(clicked, true);
+  h.paste(rows()); h.validDates();
+  assert.equal(h.byClass('midanet-preview-row').length, 1);
+  assert.equal(h.button('שמירת מערכת השעות').disabled, true);
+  await h.submit(); assert.equal(h.writes.length, 0);
+  assert.match(h.main.textContent, /חשבון Moodle עדיין לא זוהה/);
+  await h.upload('fictional.csv', async () => bytes(rows([['א', 'קורס מקובץ פיקטיבי']])));
+  assert.match(h.byClass('midanet-preview-row')[0].textContent, /קורס מקובץ פיקטיבי/);
+  assert.equal(h.button('שמירת מערכת השעות').disabled, true);
+  await h.submit(); assert.equal(h.writes.length, 0);
+  assert.equal(h.profile(null).midanet.lessons.length, 0);
+});
+
+test('unidentified timetable recovery opens Moodle and requests a fresh sync', async () => {
+  const h = harness(null);
+  await h.button('פתיחת Moodle').click();
+  await h.button('זיהוי החשבון מחדש').click();
+  assert.deepEqual(h.openedTabs, [{url:'https://moodle.colman.ac.il/my/'}]);
+  assert.deepEqual(h.refreshes, [true]);
+  assert.equal(h.writes.length, 0);
+});
+
+test('identification discards an unbound timetable preview and requires a new reviewed import', async () => {
+  const h = harness(null); h.paste(rows()); h.validDates();
+  const oldForm = h.form();
+  h.switchAccount(ACCOUNT);
+  assert.equal(h.byClass('midanet-preview-row').length, 0);
+  assert.equal(h.label('טבלת מערכת השעות').value, '');
+  await oldForm.onsubmit({preventDefault() {}});
+  assert.equal(h.writes.length, 0);
+  h.paste(rows([['א', 'אישור בחשבון המזוהה']])); h.validDates();
+  assert.equal(h.button('שמירת מערכת השעות').disabled, false);
+  await h.submit();
+  assert.equal(h.profile(ACCOUNT).midanet.lessons[0].title, 'אישור בחשבון המזוהה');
+  assert.equal(h.profile(null).midanet.lessons.length, 0);
+});
+
+test('website appearance remains reachable when no Moodle account was identified', () => {
+  const h = harness(null);
+  let appearance = 0;
+  h.context.MFMidanetAppearanceUI = {render() {appearance++;}};
+  h.button('🎨 שינוי מראה מידע־נט').click();
+  assert.equal(appearance, 1);
+  assert.equal(h.writes.length, 0);
+});
+
+test('dated imports show source dates, derive selection bounds and save without weekly recurrence', async () => {
+  const h = harness();
+  h.paste(['תאריך ושעה\tכותרת\tכיתה',
+    '07/01/2030 09:00 - 10:30\tמפגש פיקטיבי ראשון\tחדר לדוגמה',
+    '14/01/2030 11:00 - 12:30\tמפגש פיקטיבי שני\tחדר לדוגמה'].join('\n'));
+  assert.equal(h.byClass('midanet-count')[0].textContent, '2 מפגשים נבחרו');
+  assert.match(h.byClass('midanet-preview-row')[0].textContent, /2030-01-07/);
+  assert.equal(h.label('תחילת הטווח').value, '2030-01-07');
+  assert.equal(h.label('סיום הטווח').value, '2030-01-14');
+  assert.equal(h.label('תחילת הטווח').readOnly, true);
+  assert.equal(h.label('סיום הטווח').readOnly, true);
+  assert.match(h.main.textContent, /אין חזרה שבועית/);
+  assert.doesNotMatch(h.main.textContent, /השיעורים יחזרו בכל שבוע/);
+  const second = h.byClass('midanet-preview-row')[1].children[0];
+  second.checked = false; second.onchange();
+  assert.equal(h.label('סיום הטווח').value, '2030-01-07');
+  // Date bounds come from the selected source rows even if a value is changed externally.
+  h.label('סיום הטווח').value = '2030-12-31';
+  await h.submit();
+  const p = h.profile(ACCOUNT);
+  assert.equal(p.midanet.lessons.length, 1);
+  assert.equal(p.midanet.lessons[0].date, '2030-01-07');
+  assert.equal(p.midanet.endDate, '2030-01-07');
+  assert.deepEqual(h.opened, [['calendar','2030-01-07']]);
+  assert.equal(h.context.MFStudy46.scheduleFor(p, [], new Date('2030-01-14T12:00:00')).length, 0);
+});
 
 test('multiple exact semester labels require explicit selection and can combine regular and annual labels', async () => {
   const h = harness();

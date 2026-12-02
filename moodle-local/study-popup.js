@@ -26,6 +26,10 @@ function nextImportedDate(from=new Date()){
  const base=new Date(start+'T12:00:00'),clock=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
  const candidates=[];
  for(const lesson of data.lessons){
+  if(lesson.date){
+   if(lesson.date>=start&&lesson.date<=data.endDate&&!(lesson.date===today&&lesson.end<=clock))candidates.push(lesson.date);
+   continue;
+  }
   const date=new Date(base);date.setDate(date.getDate()+(lesson.weekday-date.getDay()+7)%7);
   if(S.dayKey(date)===today&&lesson.end<=clock)date.setDate(date.getDate()+7);
   const key=S.dayKey(date);if(key<=data.endDate)candidates.push(key);
@@ -35,7 +39,7 @@ function nextImportedDate(from=new Date()){
 function importStatus({compact=false,showCalendarJump=true}={}){
  const box=nodes('div','midanet-summary'),data=profile().midanet;
  if(!/^\d{1,15}$/.test(String(state.account||''))){
-  box.append(nodes('strong','','מערכת שעות ממידע־נט'),nodes('p','muted','סנכרן תחילה את חשבון Moodle כדי לשייך אליו את מערכת השעות שתייבא.'),b('סנכרון Moodle',()=>refresh(true),'button primary'));
+  box.append(nodes('strong','','מערכת שעות ממידע־נט'),nodes('p','muted','חשבון Moodle עדיין לא זוהה. אפשר לבחור קובץ ולבדוק תצוגה מקדימה; שמירה דורשת זיהוי חשבון כדי לשייך את הנתונים למשתמש הנכון.'),b('בחירת קובץ מערכת שעות',()=>MFMidanetUI.open(),'button primary'),b('פתיחת Moodle',()=>openUrl()),b('זיהוי החשבון מחדש',()=>refresh(true)));
   return box;
  }
  if(!data.lessons.length){
@@ -43,7 +47,9 @@ function importStatus({compact=false,showCalendarJump=true}={}){
   return box;
  }
  const dateLabel=value=>dateFmt(new Date(value+'T12:00:00'));
- box.append(nodes('strong','',data.lessons.length+' שיעורים שבועיים ממידע־נט · עותק מיובא'),nodes('p','muted','טווח שמור: '+dateLabel(data.startDate)+'–'+dateLabel(data.endDate)));
+ const dated=data.lessons.filter(lesson=>!!lesson.date).length,weekly=data.lessons.length-dated;
+ const counts=dated?(dated+' מפגשים מתוארכים'+(weekly?' ו־'+weekly+' שיעורים שבועיים':'')):weekly+' שיעורים שבועיים';
+ box.append(nodes('strong','',counts+' ממידע־נט · עותק מיובא'),nodes('p','muted','טווח שמור: '+dateLabel(data.startDate)+'–'+dateLabel(data.endDate)));
  if(!compact)box.append(nodes('p','muted','יובא ב־'+stamp(new Date(data.importedAt))+'. שינויים במידע־נט יופיעו לאחר ייבוא חדש.'));
  const today=S.dayKey(new Date());
  if(today<data.startDate)box.append(nodes('p','muted','מערכת השעות מתחילה ב־'+dateLabel(data.startDate)+'. לפני תאריך זה לא יוצגו השיעורים המיובאים.'));

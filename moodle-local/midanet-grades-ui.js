@@ -131,7 +131,7 @@ function drawPreview(host, data) {
   const saved = imported(), form = nodes('form', 'study-form midanet-grades-import-form');
   const submit = nodes('button', 'button primary', saved.records.length ? 'החלפת הציונים המיובאים' : 'שמירת הציונים'); submit.type = 'submit';
   let saving = false;
-  const refreshCount = () => {count.textContent = data.selected.size + ' רשומות נבחרו'; submit.disabled = saving || !data.selected.size;};
+  const refreshCount = () => {count.textContent = data.selected.size + ' רשומות נבחרו'; submit.disabled = saving || !data.account || !data.selected.size;};
   p.append(gradeTable(result.records, {data, changed: refreshCount}), count);
   const label = nodes('label', 'study-field'), name = nodes('input', 'study-input');
   name.type = 'text'; name.maxLength = 120; name.value = data.label;
@@ -147,6 +147,7 @@ function drawPreview(host, data) {
     if (!current(data, revision, result)) return;
     saving = true; error.textContent = ''; refreshCount();
     try {
+      if (!data.account) throw Error('חשבון Moodle עדיין לא זוהה. יש לזהות את החשבון ולטעון שוב את הטבלה לפני השמירה.');
       const records = result.records.filter(record => data.selected.has(record.id));
       if (!records.length) throw Error('בחר לפחות רשומה אחת.');
       const value = {records, label: name.value};
@@ -169,7 +170,20 @@ function renderGrades() {
     nodes('p', 'muted', 'הפורמט נבדק על טבלאות לדוגמה. אם הכותרות אינן מזוהות, נדרש קובץ ייצוא או צילום של שורת הכותרות להתאמה.'),
     nodes('p', 'muted', 'הציונים נשמרים במחשב ונכללים בגיבוי האישי. התצוגה אינה מחשבת ממוצע.'));
   main.append(p);
-  if (!data.account) {p.append(nodes('div', 'notice', 'לפני ייבוא ציונים, סנכרן את חשבון Moodle שלך.')); return;}
+  if (!data.account) {
+    p.append(nodes('div', 'notice', 'חשבון Moodle עדיין לא זוהה. אפשר לבחור קובץ ולבדוק את הציונים כעת. לשמירה, פתח את Moodle כשהחשבון מחובר ולחץ על ״זיהוי החשבון מחדש״. לאחר הזיהוי יש לטעון שוב את הטבלה.'));
+    if (!globalThis.MF_DEMO) {
+      const recovery = nodes('div', 'quick');
+      recovery.append(b('פתיחת Moodle', async () => {
+        try {await platform().tabs.create({url:'https://moodle.colman.ac.il/my/'});}
+        catch {status('לא ניתן לפתוח את Moodle כרגע. פתח את האתר הרשמי ונסה לזהות את החשבון מחדש.', 'warn');}
+      }), b('זיהוי החשבון מחדש', async () => {
+        try {await refresh(true);}
+        catch {status('לא ניתן לזהות את החשבון כרגע. פתח את Moodle כשהחשבון מחובר ונסה שוב.', 'warn');}
+      }));
+      p.append(recovery);
+    }
+  }
   if (globalThis.MF_DEMO) p.append(nodes('div', 'notice', 'בהדגמה משתמשים בטבלת הדוגמה בלבד. הנתונים פיקטיביים והשמירה זמנית.'));
   p.append(b('טען ציונים לדוגמה', () => {
     if (!current(data)) return;

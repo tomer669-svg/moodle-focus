@@ -31,6 +31,9 @@ function batch(overrides = {}) {
   return {lessons: [lesson()], startDate: '2026-11-30', endDate: '2027-02-01', label: 'סמסטר לדוגמה', ...overrides};
 }
 const date = value => new Date(value + 'T12:00:00');
+function datedLesson(value = '2026-11-30', overrides = {}) {
+  return lesson({id: 'dated-fictional-1', date: value, weekday: date(value).getDay(), courseCode: '', ...overrides});
+}
 const empty = {lessons: [], startDate: '', endDate: '', importedAt: 0, label: ''};
 
 test('import requires a numeric Moodle account and never writes to local', async () => {
@@ -206,4 +209,77 @@ test('a full account store reports an error instead of silently discarding a new
   assert.deepEqual(snapshot(), before);
   await S.importMidanet('1', batch());
   assert.equal(snapshot()[S.KEY].profiles['1'].midanet.lessons.length, 1);
+});
+
+test('dated imports keep an exact date and permit missing course codes without becoming weekly', async () => {
+  const {S, profile, snapshot} = harness();
+  const session = datedLesson(); delete session.courseCode;
+  await S.importMidanet('101', batch({lessons: [session]}));
+  const stored = profile('101').midanet.lessons[0];
+  assert.equal(stored.date, '2026-11-30');
+  assert.equal(stored.weekday, 1); assert.equal(stored.courseCode, '');
+  const before = snapshot();
+  const invalid = ['', null, undefined, 20261130, {}, ' 2026-11-30 ', '30/11/2026', '2026-02-30', '2027-02-29'];
+  for (const value of invalid) {
+    const bad = datedLesson('2026-11-30', {date: value});
+    await assert.rejects(S.importMidanet('101', batch({lessons: [lesson(), bad]})), /תאריך/);
+    assert.deepEqual(snapshot(), before);
+  }
+  await assert.rejects(S.importMidanet('101', batch({lessons: [datedLesson('2026-12-02', {weekday: 1})]})), /תאריך/);
+  assert.deepEqual(snapshot(), before);
+});
+
+test('dated sessions appear only on their exact date inside inclusive selected bounds', async () => {
+  const {S, profile} = harness();
+  const lessons = [datedLesson(), datedLesson('2026-12-07', {id: 'dated-fictional-2'})];
+  await S.importMidanet('101', batch({lessons, endDate: '2026-12-07'}));
+  for (const [day, expected] of [['2026-11-23', 0], ['2026-11-30', 1], ['2026-12-01', 0], ['2026-12-07', 1], ['2026-12-14', 0]]) {
+    const items = S.scheduleFor(profile('101'), [], date(day));
+    assert.equal(items.length, expected, day);
+    if (expected) {assert.equal(items[0].repeat, 'once'); assert.equal(items[0].date, day); assert.equal(items[0].day, day);}
+  }
+  await S.importMidanet('101', batch({lessons, startDate: '2026-12-01', endDate: '2026-12-06'}));
+  assert.equal(profile('101').midanet.lessons.length, 2);
+  assert.equal(S.scheduleFor(profile('101'), [], date('2026-11-30')).length, 0);
+  assert.equal(S.scheduleFor(profile('101'), [], date('2026-12-07')).length, 0);
+});
+
+test('date participates in deduplication and duplicate-id conflict checks', async () => {
+  const {S, profile, snapshot} = harness();
+  const first = datedLesson(), second = datedLesson('2026-12-07', {id: 'dated-fictional-2'});
+  await S.importMidanet('101', batch({lessons: [first, {...first, id: 'identical-session'}, second]}));
+  assert.deepEqual(profile('101').midanet.lessons.map(item => item.date), ['2026-11-30', '2026-12-07']);
+  const before = snapshot();
+  await assert.rejects(S.importMidanet('101', batch({lessons: [first, {...second, id: first.id}]})), /מזהה שיעור כפול/);
+  assert.deepEqual(snapshot(), before);
+});
+
+test('legacy weekly imports coexist with dated sessions and remain isolated by account', async () => {
+  const {S, profile} = harness();
+  const weekly = lesson({courseCode: ''}), once = datedLesson();
+  await S.importMidanet('101', batch({lessons: [weekly, once]}));
+  await S.importMidanet('202', batch({lessons: [datedLesson('2026-12-02', {id: 'other-account'})]}));
+  assert.equal(profile('101').midanet.lessons.length, 2);
+  assert.equal(Object.hasOwn(profile('101').midanet.lessons[0], 'date'), false);
+  assert.deepEqual(clone(S.scheduleFor(profile('101'), [], date('2026-11-30')).map(item => item.repeat)), ['weekly', 'once']);
+  assert.deepEqual(clone(S.scheduleFor(profile('101'), [], date('2026-12-07')).map(item => item.repeat)), ['weekly']);
+  assert.equal(S.scheduleFor(profile('101'), [], date('2026-12-02')).length, 0);
+  assert.equal(S.scheduleFor(profile('202'), [], date('2026-12-02'))[0].repeat, 'once');
+  assert.deepEqual(profile(null).midanet, empty);
+});
+
+test('backup round-trip retains dated and legacy weekly records; malformed dates fail closed', async () => {
+  const {S, snapshot, profile} = harness();
+  await S.importMidanet('101', batch({lessons: [lesson(), datedLesson('2026-12-02')]}));
+  await S.importMidanet('202', batch({lessons: [datedLesson('2026-12-07', {id: 'other-account'})]}));
+  const saved = snapshot(), backup = clone(S.backup(saved, '101'));
+  const restored = S.restore(backup, '101', saved);
+  assert.deepEqual(clone(S.forAccount(restored[S.KEY], '101').midanet), profile('101').midanet);
+  assert.deepEqual(clone(S.forAccount(restored[S.KEY], '202').midanet), profile('202').midanet);
+  assert.equal(Object.hasOwn(S.forAccount(restored[S.KEY], '101').midanet.lessons[0], 'date'), false);
+  const legacy = clone(backup); legacy.study.profile.midanet.lessons = [lesson()];
+  assert.equal(Object.hasOwn(S.forAccount(S.restore(legacy, '101', saved)[S.KEY], '101').midanet.lessons[0], 'date'), false);
+  backup.study.profile.midanet.lessons[1].date = '2026-02-30';
+  assert.deepEqual(clone(S.forAccount(S.restore(backup, '101', saved)[S.KEY], '101').midanet), empty);
+  assert.throws(() => S.restore(backup, '202', saved), /Account mismatch/);
 });

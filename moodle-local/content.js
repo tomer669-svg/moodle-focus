@@ -110,8 +110,7 @@ if(home){
  function liveDashboard(){
   const courses=courseLinks();
   const events=timeline().map(x=>({...x,date:x.date?x.date.toISOString():null}));
-  let account=document.querySelector('body[data-userid],#user-menu-toggle[data-userid],.usermenu [data-userid]')?.getAttribute('data-userid')||null;
-  if(!account)for(const sc of document.querySelectorAll('script')){const source=sc.textContent||'';if(!source.includes('M.cfg'))continue;const match=source.match(/['"]userid['"]\s*:\s*(\d+)/);if(match&&match[1]!=='0'){account=match[1];break}}
+  const account=F.accountKey(document);
   return {courses:courses.map(({id,title,href,official})=>({id,title,href,official})),events,account,at:Date.now()};
  }
  async function snapshot(){const data=liveDashboard();if(!data.courses.length)return;try{await chrome.storage.local.set({mfLiveSnapshot4:data})}catch{}}

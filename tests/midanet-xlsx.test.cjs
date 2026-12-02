@@ -227,3 +227,54 @@ test('grades mode keeps the single-table and stable-header guarantees', async ()
   assert.equal(repeated.duplicateCount, 1);
   assert.equal(repeated.sourceRows, 2);
 });
+
+const datedHeaders = ['תאריך ושעה','כותרת','כיתה'];
+const datedHeader = (r=2, labels=datedHeaders) => `<row r="${r}">${labels.map((label,i) => inline(String.fromCharCode(65+i)+r,label)).join('')}</row>`;
+const datedRow = (r=3, when='29/02/2028 09:00 - 10:30') => `<row r="${r}">${inline('A'+r,when)}${inline('B'+r,'מעבדת רעיונות — צוות פיקטיבי')}${inline('C'+r,'כיתה לדוגמה')}</row>`;
+const datedSheet = (rows=datedRow(), heading=datedHeader()) => `<worksheet xmlns="${MAIN}"><sheetData><row r="1">${inline('A1','PRIVATE FICTIONAL PREAMBLE')}<c r="D1"/></row>${heading}${rows}</sheetData><mergeCells count="1"><mergeCell ref="A1:F1"/></mergeCells></worksheet>`;
+
+test('three-column dated XLSX preserves occurrences, deduplicates by date, and reports a sparse footer', async () => {
+  const rows = datedRow(3)+datedRow(4)+datedRow(5,'07/03/2028 09:00 - 10:30')+
+    `<row r="13">${inline('A13','PRIVATE FICTIONAL FOOTER')}</row>`;
+  const result = await parse(zip(parts({sheet:datedSheet(rows)})),normal,'schedule');
+  assert.equal(result.lessons.length,2);
+  assert.equal(result.sourceRows,4);
+  assert.equal(result.duplicateCount,1);
+  assert.deepEqual(result.lessons.map(lesson => lesson.date),['2028-02-29','2028-03-07']);
+  assert.deepEqual(result.lessons.map(lesson => lesson.weekday),[2,2]);
+  assert.notEqual(result.lessons[0].id,result.lessons[1].id);
+  assert.equal(result.lessons[0].title,'מעבדת רעיונות — צוות פיקטיבי');
+  assert.equal(result.lessons[0].room,'כיתה לדוגמה');
+  for (const field of ['courseCode','semester','lecturer','campus']) assert.equal(result.lessons[0][field],'');
+  assert.equal(result.lessons[0].time,'09:00');
+  assert.equal(result.lessons[0].end,'10:30');
+  assert.equal(result.lessons[0].cid,null);
+  assert.deepEqual(result.issues.map(({row,level}) => ({row,level})),[{row:13,level:'warning'}]);
+  assert.ok(!JSON.stringify(result).includes('PRIVATE'));
+});
+
+test('dated XLSX excludes invalid leap dates and formula cells with physical source rows', async () => {
+  const formula = datedRow(12).replace('<c r="A12" t="inlineStr">','<c r="A12" t="inlineStr"><f>FictionalDate()</f>');
+  const rows = datedRow(3)+datedRow(8,'29/02/2100 09:00 - 10:30')+formula;
+  const result = await parse(zip(parts({sheet:datedSheet(rows)})));
+  assert.equal(result.lessons.length,1);
+  assert.equal(result.sourceRows,3);
+  assert.deepEqual(result.issues.map(issue => issue.row),[8,12]);
+  assert.match(result.issues[0].message,/תאריך המפגש/);
+  assert.match(result.issues[1].message,/נוסחת אקסל/);
+});
+
+test('dated XLSX accepts a fixed reordered schema and rejects changed or mixed headers', async () => {
+  const reorderedHeader = datedHeader(2,['כיתה','תאריך ושעה','כותרת']);
+  const reorderedRow = `<row r="3">${inline('A3','כיתה לדוגמה')}${inline('B3','29/02/2028 09:00 - 10:30')}${inline('C3','מעבדת רעיונות — צוות פיקטיבי')}</row>`;
+  const expected = await parse(zip(parts({sheet:datedSheet()})));
+  const reordered = await parse(zip(parts({sheet:datedSheet(reorderedRow,reorderedHeader)})));
+  assert.deepEqual(reordered.lessons,expected.lessons);
+  const changed = datedHeader(4,['כיתה','תאריך ושעה','כותרת']);
+  await assert.rejects(parse(zip(parts({sheet:datedSheet(datedRow(3)+changed+datedRow(5))}))),/סדר הכותרות/);
+  const weeklyHeader = fixture.headerRow.replace(/r="([A-Z]*)2"/g,'r="$14"');
+  await assert.rejects(parse(zip(parts({sheet:datedSheet(datedRow(3)+weeklyHeader+dataRow(5))}))),/סדר הכותרות/);
+  await assert.rejects(parse(zip(parts({rows:dataRow(3)+datedHeader(4)+datedRow(5)}))),/סדר הכותרות/);
+  await assert.rejects(parse(zip(parts({sheet:datedSheet(),secondSheet:true}))),/יותר מגיליון/);
+  await assert.rejects(parseGrades(zip(parts({sheet:datedSheet()}))),/טבלת ציונים/);
+});

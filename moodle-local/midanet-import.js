@@ -22,6 +22,9 @@ const aliases = {
   campus: ['אתר', 'קמפוס', 'campus']
 };
 const headers = new Map(Object.entries(aliases).flatMap(([key, labels]) => labels.map(label => [headerKey(label), key])));
+// The homepage export lists dated meetings rather than a recurring semester.
+// Keep its three observed headings separate from the weekly-table aliases.
+const datedHeaders = new Map([['תאריך ושעה','dateTime'],['כותרת','title'],['כיתה','room']].map(([label,key]) => [headerKey(label),key]));
 
 function readRows(text, separator) {
   const rows = [];
@@ -57,6 +60,16 @@ function readRows(text, separator) {
 
 function columnMap(cells) {
   if (!Array.isArray(cells) || cells.length > 64 || cells.some(cell => typeof cell !== 'string' || cell.length > 4000)) return null;
+  if (cells.some(cell => ['dateTime','title'].includes(datedHeaders.get(headerKey(cell))))) {
+    if (cells.length !== 3) return null;
+    const columns = Object.create(null);
+    for (let i = 0; i < cells.length; i++) {
+      const key = datedHeaders.get(headerKey(cells[i]));
+      if (!key || columns[key] !== undefined) return null;
+      columns[key] = i;
+    }
+    return Object.keys(columns).length === 3 ? columns : null;
+  }
   const columns = Object.create(null);
   for (let i = 0; i < cells.length; i++) {
     const key = headers.get(headerKey(cells[i]));
@@ -75,7 +88,7 @@ function identifyTable(rows) {
   }
   return null;
 }
-const missingHeader = () => Error('לא זוהתה טבלת מערכת שעות. יש לכלול שם וקוד קורס (או שם וקוד נושא), ויום ושעות (או יום, שעת התחלה ושעת סיום).');
+const missingHeader = () => Error('לא זוהתה טבלת מערכת שעות. למפגשים מתוארכים יש לכלול תאריך ושעה, כותרת וכיתה. למערכת שבועית יש לכלול שם וקוד קורס (או שם וקוד נושא), ויום ושעות (או יום, שעת התחלה ושעת סיום).');
 
 function selectTable(text) {
   const candidates = [], errors = [];
@@ -121,6 +134,14 @@ function hours(start, end, reversible) {
   return {time: start, end, reversed};
 }
 function occurrences(cells, columns) {
+  if (columns.dateTime !== undefined) {
+    const match = /^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}:\d{2}) - (\d{2}:\d{2})$/.exec(clean(cells[columns.dateTime]));
+    if (!match) throw Error('תאריך ושעה אינם בפורמט DD/MM/YYYY HH:mm - HH:mm; השורה לא נכללה.');
+    const date = match[3] + '-' + match[2] + '-' + match[1], parsed = new Date(date + 'T12:00:00Z');
+    if (!Number.isFinite(+parsed) || String(parsed.getUTCFullYear()) !== match[3] || parsed.toISOString().slice(0,10) !== date)
+      throw Error('תאריך המפגש אינו תקין; השורה לא נכללה.');
+    return [{date, weekday: parsed.getUTCDay(), ...hours(match[4], match[5], false)}];
+  }
   if (columns.dayTimes === undefined) {
     return [{weekday: weekday(cells[columns.weekday]), ...hours(cells[columns.time], cells[columns.end], false)}];
   }
@@ -191,8 +212,9 @@ function parseTable(table) {
   const lessons = [], issues = [], seen = new Set(), ids = new Map();
   let duplicateCount = 0, sourceRows = 0;
   const width = table.rows[table.index].cells.length;
-  for (const row of table.rows.slice(table.index + 1)) {
-    if (row.cells.every(cell => !clean(cell))) continue;
+  const dated = table.columns.dateTime !== undefined;
+  const rows = table.rows.slice(table.index + 1).filter(row => row.cells.some(cell => clean(cell)));
+  for (const row of rows) {
     const repeatedHeader = columnMap(row.cells);
     if (repeatedHeader) {
       if (Object.keys(repeatedHeader).length !== Object.keys(table.columns).length ||
@@ -201,11 +223,16 @@ function parseTable(table) {
       continue; // only an identical canonical page heading may repeat
     }
     sourceRows++;
+    const filled = row.cells.filter(cell => clean(cell));
+    if (dated && row === rows[rows.length - 1] && filled.length === 1 && !/\d/.test(filled[0])) {
+      issues.push({row: row.row, level: 'warning', message: 'שורת טקסט מסיימת שאינה מפגש מתוארך לא נכללה.'});
+      continue;
+    }
     try {
       if (row.cells.length !== width) throw Error('מספר העמודות אינו תואם לכותרות; השורה לא נכללה.');
       const base = {
         title: value(row.cells, table.columns, 'title', 250, true),
-        courseCode: value(row.cells, table.columns, 'courseCode', 64, true),
+        courseCode: value(row.cells, table.columns, 'courseCode', 64, !dated),
         semester: value(row.cells, table.columns, 'semester', 60),
         room: value(row.cells, table.columns, 'room', 120),
         lecturer: value(row.cells, table.columns, 'lecturer', 160),
@@ -216,6 +243,7 @@ function parseTable(table) {
       if (times.some(x => x.reversed)) issues.push({row: row.row, level: 'warning', message: 'סדר השעות הותאם לטווח מוקדם–מאוחר. יש לבדוק את שעות ההתחלה והסיום בתצוגה המקדימה.'});
       for (const item of times) {
         const normalized = {...base, weekday: item.weekday, time: item.time, end: item.end};
+        if (item.date !== undefined) normalized.date = item.date;
         const signature = JSON.stringify(normalized);
         if (seen.has(signature)) {duplicateCount++; continue;}
         seen.add(signature);

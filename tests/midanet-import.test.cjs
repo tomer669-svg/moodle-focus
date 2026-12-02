@@ -233,3 +233,90 @@ test('typed rows reject coercion, unordered row labels, and oversized tables', (
 test('binary text guidance routes XLSX to file selection', () => {
   assert.throws(() => parse('PK\x03\x04bytes'), /XLSX.*בחירת קובץ/);
 });
+
+const datedHeader = ['תאריך ושעה','כותרת','כיתה'];
+const datedRow = ['29/02/2028 09:00 - 10:30','מעבדת רעיונות — צוות פיקטיבי','כיתה לדוגמה'];
+const datedTable = rows => [datedHeader, ...rows].map(cells => cells.join('\t')).join('\n');
+
+test('the exact homepage schema preserves dated occurrences and the complete title', () => {
+  const result = parse(datedTable([datedRow]));
+  assert.equal(result.lessons.length,1);
+  const lesson = result.lessons[0];
+  assert.equal(lesson.date,'2028-02-29');
+  assert.equal(lesson.weekday,2);
+  assert.equal(lesson.time,'09:00');
+  assert.equal(lesson.end,'10:30');
+  assert.equal(lesson.title,datedRow[1]);
+  assert.equal(lesson.room,datedRow[2]);
+  for (const field of ['courseCode','semester','lecturer','campus']) assert.equal(lesson[field],'');
+  assert.equal(lesson.cid,null);
+  assert.deepEqual(result.issues,[]);
+  assert.deepEqual(columnMap(datedHeader),{dateTime:0,title:1,room:2});
+  assert.equal(Object.hasOwn(parse(table([basicRow])).lessons[0],'date'),false);
+});
+
+test('dated rows require exact calendar dates and two-digit forward time ranges', () => {
+  const invalid = ['29/02/2027 09:00 - 10:30','29/02/2100 09:00 - 10:30',
+    '31/04/2028 09:00 - 10:30','00/01/2028 09:00 - 10:30','01/00/2028 09:00 - 10:30',
+    '01/13/2028 09:00 - 10:30','1/03/2028 09:00 - 10:30','01/03/2028 9:00 - 10:30',
+    '2028-03-01 09:00 - 10:30','01/03/2028 09:00 - 24:00','01/03/2028 09:60 - 10:30',
+    '01/03/2028 10:30 - 09:00','01/03/2028 09:00 - 09:00','01/03/2028 23:00 - 01:00'];
+  const result = parse(datedTable([
+    ...invalid.map(date => [date,datedRow[1],datedRow[2]]),
+    ['29/02/2000 09:00 - 10:30',datedRow[1],datedRow[2]], datedRow
+  ]));
+  assert.equal(result.lessons.length,2);
+  assert.deepEqual(result.lessons.map(lesson => lesson.date),['2000-02-29','2028-02-29']);
+  assert.deepEqual(result.issues.map(issue => issue.row),invalid.map((_,i) => i+2));
+  assert.ok(result.issues.every(issue => issue.level==='error'));
+});
+
+test('dated deduplication retains distinct dates even on the same weekday', () => {
+  const nextWeek = ['07/03/2028 09:00 - 10:30',datedRow[1],datedRow[2]];
+  const result = parse(datedTable([datedRow,nextWeek,datedRow]));
+  const reordered = parse(datedTable([nextWeek,datedRow]));
+  assert.equal(result.lessons.length,2);
+  assert.equal(result.duplicateCount,1);
+  assert.equal(result.sourceRows,3);
+  assert.equal(result.lessons[0].weekday,result.lessons[1].weekday);
+  assert.notEqual(result.lessons[0].id,result.lessons[1].id);
+  assert.equal(result.lessons[0].id,reordered.lessons[1].id);
+  assert.equal(result.lessons[1].id,reordered.lessons[0].id);
+});
+
+test('dated typed rows keep physical errors and report a single-cell footer without retaining its text', () => {
+  const result = parseRows([
+    {row:1,cells:['פירוט פיקטיבי','','','']}, {row:2,cells:datedHeader},
+    {row:3,cells:datedRow}, {row:6,cells:datedHeader},
+    {row:8,cells:[datedRow[0],'שורה חסרה לדוגמה']},
+    {row:13,cells:['PRIVATE FICTIONAL FOOTER']}
+  ]);
+  assert.equal(result.lessons.length,1);
+  assert.equal(result.sourceRows,3);
+  assert.deepEqual(result.issues.map(({row,level}) => ({row,level})),[{row:8,level:'error'},{row:13,level:'warning'}]);
+  assert.ok(!JSON.stringify(result).includes('PRIVATE'));
+  assert.ok(!JSON.stringify(result).includes('שורה חסרה'));
+});
+
+test('dated headers support consistent reordering but reject mixed or changing table schemas', () => {
+  const reorderedHeader = ['כיתה','תאריך ושעה','כותרת'];
+  const reorderedRow = [datedRow[2],datedRow[0],datedRow[1]];
+  const regular = parse(datedTable([datedRow]));
+  const reordered = parse([reorderedHeader,reorderedRow].map(cells => cells.join(';')).join('\n'));
+  assert.deepEqual(reordered.lessons,regular.lessons);
+  assert.deepEqual(columnMap(reorderedHeader),{room:0,dateTime:1,title:2});
+  for (const rows of [
+    [datedHeader,datedRow,reorderedHeader,reorderedRow],
+    [datedHeader,datedRow,exportHeader,exportRow],
+    [exportHeader,exportRow,datedHeader,datedRow]
+  ]) {
+    assert.throws(() => parse(rows.map(cells => cells.join('\t')).join('\n')),/מבנה עמודות שונה/);
+    assert.throws(() => parseRows(rows.map((cells,i) => ({cells,row:i+1}))),/מבנה עמודות שונה/);
+  }
+  assert.equal(columnMap([...datedHeader,...exportHeader]),null);
+  assert.equal(columnMap(['תאריך ושעה','כותרת','חדר']),null);
+  assert.equal(columnMap(['תאריך ושעה','כותרת','כותרת']),null);
+  const repeated = parse(datedTable([datedRow,datedHeader,datedRow]));
+  assert.equal(repeated.lessons.length,1);
+  assert.equal(repeated.duplicateCount,1);
+});

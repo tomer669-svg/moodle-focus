@@ -23,9 +23,9 @@ function deferred() {let resolve,reject;const promise=new Promise((yes,no)=>{res
 const flush = async()=>{await Promise.resolve();await Promise.resolve();await Promise.resolve();};
 const bytes = text=>new TextEncoder().encode(text).buffer;
 const table = (title='קורס פיקטיבי',grade='87')=>'שם הקורס\tקוד קורס\tסמסטר\tציון\tנקודות זכות\tמועד\n'+title+'\t00123\tא\t'+grade+'\t2\tא';
-function harness({demo=false}={}) {
-  let stored={mfPopupCache4:{account:ACCOUNT}},cacheGate=null,writeGate=null;
-  const writes=[],messages=[],state={account:ACCOUNT,study46:null},main=new Element('main');
+function harness({demo=false,account=ACCOUNT}={}) {
+  let stored={mfPopupCache4:{account}},cacheGate=null,writeGate=null;
+  const writes=[],messages=[],openedTabs=[],refreshes=[],state={account,study46:null},main=new Element('main');
   const nodes=(tag,cls='',text)=>new Element(tag,cls,text);
   const local={
     async get(keys){if(keys==='mfPopupCache4'&&cacheGate){const gate=cacheGate;cacheGate=null;return gate.promise;}return Object.fromEntries((typeof keys==='string'?[keys]:keys).map(key=>[key,clone(stored[key])]));},
@@ -34,7 +34,8 @@ function harness({demo=false}={}) {
   let context;
   function render(){main.replaceChildren();context.MFMidanetGradesUI.render();}
   context=vm.createContext({URL,Date,TextEncoder,TextDecoder,state,main,nodes,render,MF_DEMO:demo,
-    MFPlatform:{storage:{local}},chrome:{storage:{get(){throw Error('Real Chrome must not be used');}}},
+    MFPlatform:{storage:{local},tabs:{async create(options){openedTabs.push(clone(options));}}},chrome:{storage:{get(){throw Error('Real Chrome must not be used');}}},
+    refresh:async force=>{refreshes.push(force);},
     document:{createTextNode:text=>nodes('#text','',text)},
     b(text,fn,cls='button'){const node=nodes('button',cls,text);node.onclick=fn;return node;},
     panel(title){const node=nodes('section','panel');node.append(nodes('h2','',title));return node;},
@@ -57,7 +58,7 @@ function harness({demo=false}={}) {
     state.study46=await context.MFStudy46.importMidanetGrades(account,{records:parsed.records,label:'רשימה פרטית לדוגמה'});
     render();writes.length=0;
   }
-  return {context,state,main,render,label,button,byClass,paste,upload,form,seed,writes,messages,
+  return {context,state,main,render,label,button,byClass,paste,upload,form,seed,writes,messages,openedTabs,refreshes,
     submit:()=>form().onsubmit({preventDefault(){}}),
     profile:account=>clone(context.MFStudy46.forAccount(stored.mfStudy46,account)),
     saved:()=>clone(stored),
@@ -66,6 +67,45 @@ function harness({demo=false}={}) {
     switchAccount(account){state.account=account;stored.mfPopupCache4.account=account;render();}
   };
 }
+
+test('an unidentified account can choose and preview local grades but cannot save them',async()=>{
+  const h=harness({account:null});
+  assert.equal(h.button('בחירת קובץ ציונים').disabled,false);
+  assert.equal(h.label('טבלת הציונים').readOnly,false);
+  let clicked=false;h.label('בחירת קובץ ציונים').onclick=()=>{clicked=true;};
+  h.button('בחירת קובץ ציונים').click();assert.equal(clicked,true);
+  h.paste(table('בדיקה מקומית','0'));
+  assert.equal(h.byClass('midanet-grades-row').length,1);
+  assert.equal(h.button('שמירת הציונים').disabled,true);
+  await h.submit();
+  assert.equal(h.writes.length,0);assert.match(h.main.textContent,/חשבון Moodle עדיין לא זוהה/);
+  await h.upload('fictional.csv',async()=>bytes(table('תצוגת קובץ','פטור')));
+  assert.match(h.byClass('midanet-grades-row')[0].textContent,/תצוגת קובץ/);
+  assert.equal(h.button('שמירת הציונים').disabled,true);
+  await h.submit();assert.equal(h.writes.length,0);
+  assert.equal(h.profile(null).midanetGrades.records.length,0);
+});
+
+test('account recovery opens only Moodle and explicitly requests a fresh sync',async()=>{
+  const h=harness({account:null});
+  await h.button('פתיחת Moodle').click();
+  await h.button('זיהוי החשבון מחדש').click();
+  assert.deepEqual(h.openedTabs,[{url:'https://moodle.colman.ac.il/my/'}]);
+  assert.deepEqual(h.refreshes,[true]);assert.equal(h.writes.length,0);
+});
+
+test('identifying an account invalidates an unbound preview instead of attaching it automatically',async()=>{
+  const h=harness({account:null});h.paste(table('טיוטה ללא חשבון'));
+  const oldForm=h.form();
+  h.switchAccount(ACCOUNT);
+  assert.equal(h.byClass('midanet-grades-row').length,0);
+  assert.equal(h.label('טבלת הציונים').value,'');
+  await oldForm.onsubmit({preventDefault(){}});assert.equal(h.writes.length,0);
+  h.paste(table('אישור לחשבון המזוהה'));assert.equal(h.button('שמירת הציונים').disabled,false);
+  await h.submit();
+  assert.equal(h.profile(ACCOUNT).midanetGrades.records[0].title,'אישור לחשבון המזוהה');
+  assert.equal(h.profile(null).midanetGrades.records.length,0);
+});
 
 test('saved private grades are absent from the tree until explicitly revealed and remask on return',async()=>{
   const h=harness();await h.seed(ACCOUNT,'שם קורס פרטי לדוגמה','73');

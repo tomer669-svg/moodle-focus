@@ -111,7 +111,9 @@ async function loadSync({redraw=true}={}){
  state.courses=(c?.courses||[]).map(normalize).filter(x=>x.href);state.events=dates(c?.events);state.account=c?.account||null;state.last=c?.at||null;
  state.phase=s?.phase||'idle';
  syncButton.disabled=['loading','scanning'].includes(state.phase)&&Date.now()-s.at<120000;
- if(DEMO)status('מוכן להתנסות','good');else if(state.phase==='ready')status('Moodle · '+(s?.failed?'סנכרון חלקי · ':'סונכרן לאחרונה · ')+(state.last?stamp(new Date(state.last)):'')+(s?.failed?' · חלק מהנתונים עשויים להיות קודמים':''),s?.failed?'warn':'good');
+ if(DEMO)status('מוכן להתנסות','good');
+ else if(state.phase==='ready'&&!/^\d{1,15}$/.test(String(state.account||'')))status('Moodle · הנתונים נקראו, אך חשבון המשתמש לא זוהה. פתח את Moodle ונסה זיהוי מחדש לפני שמירת ייבוא.','warn');
+ else if(state.phase==='ready')status('Moodle · '+(s?.failed?'סנכרון חלקי · ':'סונכרן לאחרונה · ')+(state.last?stamp(new Date(state.last)):'')+(s?.failed?' · חלק מהנתונים עשויים להיות קודמים':''),s?.failed?'warn':'good');
  else if(state.phase==='loading'||state.phase==='scanning')status('Moodle · '+(s?.message||'מסנכרן ברקע…')+(state.last?' · נתונים שמורים מ־'+stamp(new Date(state.last)):''));
  else if(state.phase==='auth')status('Moodle · '+(state.last?'לא מחובר · נתונים שמורים מ־'+stamp(new Date(state.last)):'נדרשת התחברות · המשימות האישיות נשמרו'),'warn');
  else if(state.phase==='error')status('Moodle · '+(s?.message||'הסנכרון לא הצליח')+(state.last?' · נתונים מסנכרון קודם '+stamp(new Date(state.last)):''),'warn');
