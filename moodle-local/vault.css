@@ -1,0 +1,21 @@
+/* Local-vault forms belong only to extension pages, never to the college site. */
+body[data-mf-vault]:not([data-mf-vault="unlocked"]) #nav{display:none}
+.vault-gate{max-width:640px;margin:0 auto 14px}
+.vault-gate h1{font-size:22px;margin-bottom:12px}
+.vault-gate p{line-height:1.6}
+.vault-form{display:grid;gap:12px;margin:16px 0}
+.vault-field{display:grid;gap:6px;font-weight:600}
+.vault-field input{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);font-size:16px}
+.vault-check{display:flex;gap:9px;align-items:flex-start;line-height:1.6;font-weight:400}
+.vault-check input{flex:none;width:17px;height:17px;accent-color:var(--purple);margin-top:3px}
+.vault-notice{padding:10px 12px;border-inline-start:3px solid var(--purple);background:var(--pale);border-radius:7px;font-size:13px}
+.vault-error{min-height:1.5em;color:var(--ink);font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+.vault-error:not(:empty){padding:8px 10px;border:1px solid var(--line);border-radius:8px}
+.vault-backup{border-top:1px solid var(--line);margin-top:14px;padding-top:4px}
+.vault-backup h3{font-size:15px;margin:14px 0 8px}
+.vault-restore:not(:empty){border:1px solid var(--line);border-radius:10px;padding:12px;margin:12px 0}
+.vault-restore>.button{margin-block-start:12px;margin-inline-end:8px;white-space:normal}
+.vault-restore ul{padding-inline-start:22px;line-height:1.8}
+.vault-message{padding:18px;text-align:center}
+header .actions{flex-wrap:wrap;justify-content:flex-end}
+#mf-vault-lock{font-size:12px;padding-inline:10px}

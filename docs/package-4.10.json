@@ -1,0 +1,20 @@
+{
+  "package": "dist/Moodle_Focus_4.10_Encrypted_Preview.zip",
+  "version": "0.4.10",
+  "versionName": "4.10",
+  "files": 41,
+  "bytes": 420850,
+  "sha256": "36d67f099df8a9db4456447a8fe836dd6fb155c7891349ba53ab60e5b9487cdf",
+  "crc": "passed",
+  "sourceEquality": "passed",
+  "completeFileList": "passed",
+  "manifestReferences": 25,
+  "htmlAssetReferences": 60,
+  "importScriptReferences": 6,
+  "loaderOrder": "passed",
+  "demoVaultIsolation": "passed",
+  "permissionsComparedWith": "c3d0e70e5587266440151c5901fc07fe5f64942a",
+  "permissionsUnchanged": true,
+  "store47Sha256": "357a4d65e0257ba52fe3b3ee7dde453b7f89a38863eccbea8622a03654fd2e4c",
+  "store492Sha256": "1f544c9d4fdd38fd840da7bd8ccfa23525fda80f098bf3ae3410ba088d12fd33"
+}

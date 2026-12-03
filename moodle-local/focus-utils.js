@@ -29,7 +29,7 @@ function courseTitle(input){
 }
 const shortTitle=input=>{const title=courseTitle(input);return title.replace(/^שם הקורס\s*[:–-]?\s*/,'').replace(/^20\d{2}\s*(?:שנתי|[אב](?=\s))?\s*/,'').trim()||title};
 function enabled(values){return typeof values?.[MODE]==='boolean'?values[MODE]:values?.[LEGACY]?.enabled===true}
-const setEnabled=value=>(globalThis.MFPlatform||chrome).storage.local.set({[MODE]:value===true});
+const setEnabled=value=>globalThis.MFPlatform.storage.local.set({[MODE]:value===true});
 function homePath(path){return /^\/my\/?$/.test(path)||path==='/my/courses.php'}
 // Moodle exposes the signed-in user as M.cfg.userId. Keep this reader shared
 // by fetched HTML and live pages; unrelated user links are not account proof.

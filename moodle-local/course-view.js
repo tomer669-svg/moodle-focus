@@ -16,10 +16,15 @@ let themeQueue=Promise.resolve();
 function saveColor(id,value){
  if(!validColor(value)||(id!==null&&!/^\d+$/.test(String(id))))return Promise.reject(new Error('Invalid color'));
  const task=themeQueue.catch(()=>{}).then(async()=>{
-  const x=(await (globalThis.MFPlatform||chrome).storage.local.get(THEME_KEY))[THEME_KEY]||{};
-  const next={background:validColor(x.background)?x.background:'#F6F6FA',colors:{...x.colors}};
-  if(id===null)next.background=value;else next.colors[String(id)]=value;
-  await (globalThis.MFPlatform||chrome).storage.local.set({[THEME_KEY]:next});return next;
+  const transform=values=>{
+   const x=values[THEME_KEY]||{};
+   const next={background:validColor(x.background)?x.background:'#F6F6FA',colors:{...x.colors}};
+   if(id===null)next.background=value;else next.colors[String(id)]=value;
+   return {[THEME_KEY]:next};
+  };
+  if(globalThis.MFVaultClient&&!globalThis.MF_DEMO)return (await globalThis.MFVaultClient.update([THEME_KEY],transform))[THEME_KEY];
+  const platform=globalThis.MFPlatform;if(!platform?.storage?.local)throw Error('Secure storage is unavailable');
+  const next=transform(await platform.storage.local.get(THEME_KEY));await platform.storage.local.set(next);return next[THEME_KEY];
  });
  themeQueue=task;return task;
 }

@@ -76,7 +76,16 @@ function profile(x){x=obj(x);const notes={},done={},pins={};for(const [k,v] of O
 function normalize(x){x=obj(x);const profiles={};for(const [k,v] of Object.entries(obj(x.profiles)).slice(0,30))if(k==='local'||id(k)){profiles[k]=profile(v);if(k==='local'){profiles[k].midanet=emptyMidanet();profiles[k].midanetGrades=emptyMidanetGrades()}}return {mode:modes.includes(x.mode)?x.mode:'light',notify:x.notify===true,profiles}}
 const forAccount=(x,a)=>profile(normalize(x).profiles[ak(a)]);
 let queue=Promise.resolve();
-function change(fn){const t=queue.catch(()=>{}).then(async()=>{const s=normalize((await (globalThis.MFPlatform||chrome).storage.local.get(KEY))[KEY]);fn(s);const n=normalize(s);await (globalThis.MFPlatform||chrome).storage.local.set({[KEY]:n});return n});queue=t;return t}
+function change(fn){
+ const t=queue.catch(()=>{}).then(async()=>{
+  const transform=values=>{const s=normalize(values[KEY]);fn(s);return {[KEY]:normalize(s)}};
+  if(globalThis.MFVaultClient&&!globalThis.MF_DEMO){const result=await globalThis.MFVaultClient.update([KEY],transform);return result[KEY]}
+  const platform=globalThis.MFPlatform;
+  if(!platform?.storage?.local)throw Error('Secure storage is unavailable');
+  const result=transform(await platform.storage.local.get(KEY));
+  await platform.storage.local.set(result);return result[KEY];
+ });queue=t;return t;
+}
 const changeProfile=(account,fn)=>change(s=>{const k=ak(account),p=profile(s.profiles[k]);fn(p);s.profiles[k]=p});
 function setDone(account,href,value){href=link(href);if(!href)return Promise.reject(Error('Invalid link'));return changeProfile(account,p=>{if(value)p.done[href]=true;else delete p.done[href]})}
 function pin(account,x,value){const r=resource(x,x.cid);if(!r)return Promise.reject(Error('Invalid link'));return changeProfile(account,p=>{if(value)p.pins[r.href]=r;else delete p.pins[r.href]})}

@@ -7,11 +7,12 @@ let draft = null, revealedAccount = '';
 
 function platform() {
   if (globalThis.MF_DEMO && !globalThis.MFPlatform) throw Error('סביבת ההדגמה לא נטענה. יש לרענן את ההדגמה.');
-  return globalThis.MFPlatform || chrome;
+  if(!globalThis.MFPlatform)throw Error('Secure storage is unavailable');
+  return globalThis.MFPlatform;
 }
 function hide() {
   revealedAccount = '';
-  if (draft) draft.revision++;
+  if (draft) {draft.revision++; draft.text = ''; draft.sourceNote = ''; draft.label = ''; draft.account = ''; draft.preview = null; draft.selected.clear();}
   draft = null;
 }
 function currentDraft() {

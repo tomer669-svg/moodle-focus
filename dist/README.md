@@ -1,14 +1,28 @@
 # Moodle Focus packages
 
+## Encrypted preview 4.10 — user Chrome check pending
+
+`Moodle_Focus_4.10_Encrypted_Preview.zip` contains 41 files, 420,850 bytes, with manifest version `0.4.10` and version name `4.10`.
+
+SHA-256: `36d67f099df8a9db4456447a8fe836dd6fb155c7891349ba53ab60e5b9487cdf`.
+
+This version adds a separate local unlock passphrase, encrypted application storage, a verified migration of existing data, encrypted all-account backups, and locked-state pause/cleanup. Offline viewing remains available after unlocking. Old exported files are not changed. There is no developer password-recovery service.
+
+All 229 Node tests passed across 14 files; 26 runtime JavaScript files passed syntax checks. Source equality, the complete package file list, CRC, manifest/HTML/worker asset references and vault loader order passed. Permissions are unchanged from 4.9.2. These are code and synthetic-platform checks: real Chrome installation, data migration and browser restart behavior still require user validation. See [validation record](../docs/validation-4.10.md) and [machine-readable package proof](../docs/package-4.10.json).
+
+For an existing unpacked installation, extract **every file into the SAME directory already loaded in Chrome**, reload the extension, and refresh Moodle pages. Do not uninstall to apply the update. Open the full workspace tab, set the local passphrase, and check the preserved information. The included `README.txt` and [encrypted-storage guide](../docs/encrypted-storage-4.10.md) describe migration and backup behavior.
+
+This ZIP has **not** been uploaded, reviewed or published in Chrome Web Store. The staged 4.7 item remains unchanged. The historical 4.9.2 candidate below remains a separate checkpoint with its original, unencrypted storage model.
+
 ## Store candidate 4.9.2 — not submitted
 
 `Moodle_Focus_Chrome_Store_4.9.2.zip` is a complete store candidate built on development commit `228e8a7401b478004e8eedc314df3eab4c04afb7`. It contains 35 runtime files, 329,492 bytes.
 
 SHA-256: `1f544c9d4fdd38fd840da7bd8ccfa23525fda80f098bf3ae3410ba088d12fd33`.
 
-All 22 JavaScript files match the user-confirmed development version exactly. Only the manifest description/version name and footer labels in popup, workspace and demo differ. Permissions are unchanged from development 4.9.2. Source-to-ZIP, CRC, complete file-list and 51 HTML asset-reference checks passed. Build command on this release branch: `python3 scripts/package-extension.py`.
+All 22 JavaScript files match the user-confirmed development version exactly. Only the manifest description/version name and footer labels in popup, workspace and demo differ. Permissions are unchanged from development 4.9.2. Source-to-ZIP, CRC, complete file-list and 51 HTML asset-reference checks passed. Its build script is retained on `release/store-4.9.2`; the current branch's `python3 scripts/package-extension.py` builds the 4.10 preview.
 
-This candidate has **not** been uploaded or submitted. Local user data and JSON backups are unencrypted by the extension; the at-rest requirement in Chrome's User Data FAQ is recorded as unresolved. See [preparation record](../docs/store-release-4.9.2.md), [draft submission fields](../docs/store-submission-4.9.2.md) and [accurate privacy policy](../PRIVACY_STORE.md). Do not interpret a package filename as approval or as a readiness certification.
+This candidate has **not** been uploaded or submitted. Local user data and JSON backups in **4.9.2** are unencrypted by the extension; the at-rest requirement in Chrome's User Data FAQ was recorded as unresolved. The user chose to develop the separate encrypted 4.10 preview before a new submission. See [preparation record](../docs/store-release-4.9.2.md), [draft submission fields](../docs/store-submission-4.9.2.md) and [the immutable 4.9.2 policy](https://github.com/tomer669-svg/moodle-focus/blob/c3d0e70e5587266440151c5901fc07fe5f64942a/PRIVACY_STORE.md). Do not interpret a package filename as approval or as a readiness certification.
 
 ## Development 4.9.2
 

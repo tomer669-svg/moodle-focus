@@ -49,7 +49,7 @@ function render() {
     notice.textContent = 'הדגמה בלבד: אפשר לשנות את הדוגמה כאן. הפעלה באתר והרשאות מושבתות, ואין גישה להגדרות האמיתיות.';
     return;
   }
-  const api = globalThis.chrome;
+  const api = globalThis.MFPlatform;
   if (!api?.storage?.local || !api?.permissions?.request || !api?.runtime) {
     canUseHost = false; draw();
     notice.textContent = 'אפשר להפעיל את העיצוב מתוך התוסף המותקן ב־Chrome.';

@@ -1,10 +1,10 @@
 # Development 4.9.1 — Mida-net center
 
-> Historical development-policy record. For the consolidated policy describing the 4.9.2 candidate, including local imports, retention and unencrypted storage/backups, read [PRIVACY_STORE.md](PRIVACY_STORE.md). Preparing that candidate does not mean it has been submitted or approved.
+> Historical development-policy record for 4.9.1. The text below describes the older, unencrypted storage model. The current [4.10 preview policy](PRIVACY_STORE.md) describes encrypted local storage and encrypted full backups; the [4.9.2 policy checkpoint](https://github.com/tomer669-svg/moodle-focus/blob/c3d0e70e5587266440151c5901fc07fe5f64942a/PRIVACY_STORE.md) preserves the previous policy. Neither preparation checkpoint means a new version has been submitted or approved.
 
 Updated: 2 December 2026.
 
-This feature branch builds on the Moodle Focus 4.7 [privacy policy](PRIVACY_STORE.md). It adds user-initiated local timetable and grade imports and an optional appearance feature for the Mida-net website. It has not been submitted as a new Chrome Web Store version. The store package and its existing privacy policy remain unchanged.
+This historical feature branch builds on the Moodle Focus 4.7 [privacy policy](https://github.com/tomer669-svg/moodle-focus/blob/d77ec5b1cf90f6c63e3ba74a12f87308868a2cc8/PRIVACY_STORE.md). It added user-initiated local timetable and grade imports and an optional appearance feature for the Mida-net website. It was not submitted as a new Chrome Web Store version. The 4.7 store package and its associated policy were not changed by that work.
 
 The user may choose a local XLSX workbook, paste a timetable, or choose a UTF-8 CSV/TSV file. File bytes, decoded cells and pasted text are processed in the current tab's memory for preview. After the user selects rows and saves, the extension stores only course title/code, semester, weekday, explicit occurrence date when supplied, start/end time, classroom, lecturer and campus, together with the chosen date range and an import timestamp. Other table columns, preambles, workbook properties and the original file name are not saved. The importer does not evaluate formulas, load cell links, or send data to a server.
 

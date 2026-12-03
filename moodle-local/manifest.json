@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Moodle Focus – Colman",
-  "version": "0.4.9.2",
-  "description": "Organize Colman Moodle courses, tasks and study materials, with local Mida-net timetable and grade imports.",
+  "version": "0.4.10",
+  "description": "Organize Colman Moodle studies with encrypted local storage, timetable and grade imports, and a personal learning workspace.",
   "content_scripts": [
     {
       "matches": [
@@ -11,6 +11,7 @@
         "https://moodle.colman.ac.il/my"
       ],
       "js": [
+        "vault-client.js",
         "focus-utils.js",
         "study-core.js",
         "course-view.js",
@@ -32,6 +33,7 @@
         "https://moodle.colman.ac.il/mod/assign/view.php*"
       ],
       "js": [
+        "vault-client.js",
         "focus-utils.js",
         "study-core.js",
         "reader.js",
@@ -76,5 +78,5 @@
   "optional_host_permissions": [
     "https://wwwi.colman.ac.il/*"
   ],
-  "version_name": "4.9.2"
+  "version_name": "4.10"
 }

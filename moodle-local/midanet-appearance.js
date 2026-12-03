@@ -5,9 +5,10 @@ try {
   const url = new URL(globalThis.location.href);
   if (url.origin !== 'https://wwwi.colman.ac.il' || !url.pathname.startsWith('/yedion/')) return;
 } catch {return;}
-if (globalThis.__mfMidanetAppearance) {void globalThis.__mfMidanetAppearance.refresh(); return;}
-const api = globalThis.chrome;
-if (!api?.storage?.local) return;
+if (globalThis.__mfMidanetAppearance?.version === '4.10') {void globalThis.__mfMidanetAppearance.refresh(); return;}
+globalThis.__mfMidanetAppearance?.restore();
+const api = globalThis.MFPlatform, vault = globalThis.MFVaultClient;
+if (!api?.storage?.local || !vault) return;
 const KEY = 'mfMidanetAppearance', MODE = 'data-mf-midanet-mode', FONT = 'data-mf-midanet-font';
 const OWNER = 'mida-appearance-v1', STYLE_ID = 'mf-midanet-appearance-style', BUTTON_ID = 'mf-midanet-appearance-restore';
 const CREDENTIALS = 'input[type="password" i],input[autocomplete="current-password" i],input[autocomplete="new-password" i],input[autocomplete="one-time-code" i],input[name*="otp" i],input[id*="otp" i],input[name*="verificationcode" i],input[id*="verificationcode" i],input[name*="verification_code" i],input[id*="verification_code" i]';
@@ -50,6 +51,7 @@ function observe() {
   observer.observe(document.documentElement, {subtree: true, childList: true, attributes: true, attributeFilter: ['type', 'autocomplete', 'name', 'id']});
 }
 function apply() {
+  if (!vault.peekStatus().unlocked) {restore(); return;}
   if (!document.documentElement || settings.mode === 'off') {restore(); return;}
   observe();
   // Only field metadata is inspected. Credential values and portal data are
@@ -79,19 +81,22 @@ function apply() {
 async function refresh() {
   const current = ++revision;
   try {
+    const state = await vault.status();
+    if (!state.unlocked || current !== revision) {if (current === revision) restore(); return;}
     const value = (await api.storage.local.get(KEY))[KEY];
-    if (current !== revision) return;
+    if (current !== revision || !vault.peekStatus().unlocked || state.epoch !== vault.peekStatus().epoch) return;
     settings = normalize(value); apply();
   } catch {if (current === revision) restore();}
 }
 api.storage.onChanged.addListener((changes, area) => {
-  if (area !== 'local' || !Object.prototype.hasOwnProperty.call(changes, KEY)) return;
+  if (area !== 'local' || !Object.prototype.hasOwnProperty.call(changes, KEY) || !vault.peekStatus().unlocked) return;
   revision++; settings = normalize(changes[KEY].newValue); apply();
 });
 api.runtime.onMessage.addListener((message, sender, reply) => {
   if (sender?.id !== api.runtime.id || message?.type !== 'mfMidanetAppearanceRestore') return;
   restore(); reply({ok: true, restored: true});
 });
-globalThis.__mfMidanetAppearance = Object.freeze({refresh, restore});
+globalThis.__mfMidanetAppearance = Object.freeze({version: '4.10', refresh, restore});
+vault.subscribeStatus(value => {if (!value.unlocked) restore(); else void refresh();});
 void refresh();
 })();

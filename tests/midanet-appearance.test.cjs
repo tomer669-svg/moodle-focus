@@ -18,6 +18,10 @@ function event() {
 function platform(settings = {mode: 'off', font: 'normal'}, granted = false) {
   const h = {data: {[KEY]: clone(settings)}, granted, requestResult: true, calls: [], registered: new Map(), tabs: [{id: 1, url: 'https://wwwi.colman.ac.il/yedion/fictional.aspx'}], failMessages: false, failQuery: false, failRegistration: false};
   const changed = event(), removed = event();
+  const vaultListeners = new Set();
+  h.vaultState = {state: 'unlocked', initialized: true, unlocked: true, epoch: 'fictional-session', revision: 'fictional-revision'};
+  h.vault = {status: async () => clone(h.vaultState), peekStatus: () => clone(h.vaultState), subscribeStatus(fn) {vaultListeners.add(fn); fn(clone(h.vaultState)); return () => vaultListeners.delete(fn);}};
+  h.lock = () => {h.vaultState = {...h.vaultState, state: 'locked', unlocked: false, epoch: null}; for (const fn of vaultListeners) fn(clone(h.vaultState));};
   const origins = value => assert.deepEqual(clone(value), {origins: [ORIGIN]});
   h.api = {
     storage: {onChanged: changed, local: {
@@ -59,7 +63,7 @@ function platform(settings = {mode: 'off', font: 'normal'}, granted = false) {
       async executeScript(value) {
         assert.deepEqual(clone(value.target.frameIds), [0]);
         h.calls.push([value.files ? 'inject' : 'cleanup', value.target.tabId]);
-        if (value.files) assert.deepEqual(clone(value.files), ['midanet-appearance.js']);
+        if (value.files) assert.deepEqual(clone(value.files), ['vault-client.js', 'midanet-appearance.js']);
         return [{result: undefined}];
       }
     }
@@ -67,7 +71,7 @@ function platform(settings = {mode: 'off', font: 'normal'}, granted = false) {
   return h;
 }
 function worker(h) {
-  const ctx = vm.createContext({chrome: h.api, URL});
+  const ctx = vm.createContext({chrome: h.api, MFPlatform: h.api, MFVaultClient: h.vault, URL});
   vm.runInContext(source('midanet-appearance-worker.js'), ctx);
   return {ctx, api: ctx.MFMidanetAppearanceWorker};
 }
@@ -107,7 +111,7 @@ function dom() {
 }
 function content(h, d = dom(), href = 'https://wwwi.colman.ac.il/yedion/fictional.aspx') {
   const frame = {}, url = new URL(href);
-  const ctx = vm.createContext({chrome: h.api, URL, location: url, top: frame, self: frame, document: d.document, MutationObserver: d.MutationObserver});
+  const ctx = vm.createContext({chrome: h.api, MFPlatform: h.api, MFVaultClient: h.vault, URL, location: url, top: frame, self: frame, document: d.document, MutationObserver: d.MutationObserver});
   vm.runInContext(source('midanet-appearance.js'), ctx);
   return {ctx, dom: d};
 }
@@ -116,7 +120,7 @@ function ui(h, demo = false) {
   const nodes = (tag, cls, text) => {const node = new Element(tag); node.className = cls || ''; if (text != null) node.textContent = text; return node;};
   const sandbox = {MF_DEMO: demo, main, nodes, panel: title => {const p = nodes('section'); p.append(nodes('h2', '', title)); return p;}, b: (text, fn, cls) => {const button = nodes('button', cls, text); button.onclick = fn; return button;}};
   if (demo) Object.defineProperty(sandbox, 'chrome', {get() {throw Error('demo must never access real Chrome');}});
-  else sandbox.chrome = h.api;
+  else {sandbox.chrome = h.api; sandbox.MFPlatform = h.api; sandbox.MFVaultClient = h.vault;}
   const ctx = vm.createContext(sandbox);
   vm.runInContext(source('midanet-appearance-ui.js'), ctx);
   assert.equal(main.children.length, 0, 'UI module must not auto-render');
@@ -143,7 +147,7 @@ test('enabled theme registers only a persistent isolated portal top-frame script
   h.tabs.push({id: 2, url: 'https://moodle.colman.ac.il/my/'}, {id: 3, url: 'https://wwwi.colman.ac.il/other/'}, {id: 4, url: 'https://wwwi.colman.ac.il.evil.invalid/yedion/'});
   h.registered.set('unrelated-script', {id: 'unrelated-script'});
   const w = worker(h); await w.api.reconcile();
-  assert.deepEqual(h.registered.get(ID), {id: ID, matches: [MATCH], js: ['midanet-appearance.js'], runAt: 'document_idle', allFrames: false, persistAcrossSessions: true, world: 'ISOLATED'});
+  assert.deepEqual(h.registered.get(ID), {id: ID, matches: [MATCH], js: ['vault-client.js', 'midanet-appearance.js'], runAt: 'document_idle', allFrames: false, persistAcrossSessions: true, world: 'ISOLATED'});
   assert.ok(h.registered.has('unrelated-script'));
   assert.deepEqual([...new Set(h.calls.filter(call => call[0] === 'inject').map(call => call[1]))], [1]);
   assert.equal(h.calls.filter(call => call[0] === 'register').length, 1);
@@ -162,6 +166,19 @@ test('off and permission revocation remove only the managed registration and res
   const revoked = await w.api.reconcile();
   assert.deepEqual(h.data[KEY], {mode: 'off', font: 'large'}); assert.ok(!h.registered.has(ID));
   assert.equal(revoked.reloadRequired, true); assert.ok(h.calls.every(call => call[0] !== 'request'));
+});
+
+test('vault lock restores portal presentation and unregisters injection without erasing saved settings', async () => {
+  const h = platform({mode: 'dark', font: 'large'}, true), w = worker(h), c = content(h);
+  await w.api.reconcile(); await c.ctx.__mfMidanetAppearance.refresh();
+  assert.equal(c.dom.document.documentElement.getAttribute('data-mf-midanet-mode'), 'dark');
+  h.calls.length = 0; h.lock();
+  assert.equal(c.dom.document.documentElement.getAttribute('data-mf-midanet-mode'), null);
+  const result = await w.api.reconcile();
+  assert.equal(result.locked, true); assert.equal(result.active, false);
+  assert.ok(!h.registered.has(ID));
+  assert.deepEqual(h.data[KEY], {mode: 'dark', font: 'large'});
+  assert.ok(h.calls.every(call => !['get', 'set', 'inject', 'request'].includes(call[0])));
 });
 
 test('a previously styled tab that navigates away never receives fallback script execution', async () => {

@@ -13,7 +13,7 @@ class TestDate extends NativeDate {
   static now() { return fixedNow; }
 }
 const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
-const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
+const flush = async () => { for (let i = 0; i < 32; i++) await Promise.resolve(); };
 class Element {
   constructor(tag) {
     this.tag = tag; this.children = []; this.attributes = {}; this.className = ''; this.dataset = {};
@@ -53,6 +53,15 @@ async function harness(account = '101') {
     assignmentKey: () => null, combineAssignment: (a, b) => ({...a, ...b}),
     MFCourseView: {KEY: 'mfCourseView43', defaults: () => ({}), normalize: value => value || {}},
     MFFocus47: {courseTitle: value => value, MODE: 'mfFocusEnabled47', LEGACY: 'mfPreferencesV3', enabled: () => true},
+    // This suite tests navigation after an explicit successful vault boot.
+    // Gate, lock, and late-result behavior are covered by vault-ui.test.cjs.
+    MFVaultUI: {async start() { return true; }, isUnlocked: () => true,
+      token: () => 'unlocked-test-session', active: token => token === 'unlocked-test-session',
+      clearTransient() {}, handleError: () => false},
+    MFVaultClient: {async update(keys, transform) {
+      const values = Object.fromEntries(keys.map(key => [key, clone(stored[key])])), patch = transform(values);
+      stored = {...stored, ...clone(patch)}; return clone(patch);
+    }},
     MFPlatform: {storage: {local: {
       async get(keys) { const names = typeof keys === 'string' ? [keys] : keys; return Object.fromEntries(names.map(key => [key, clone(stored[key])])); },
       async set(values) { stored = {...stored, ...clone(values)}; },

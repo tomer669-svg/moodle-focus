@@ -17,3 +17,5 @@ test-results/
 !dist/Moodle_Focus_4.9.1_Development.zip
 !dist/Moodle_Focus_4.9.2_Development.zip
 !dist/Moodle_Focus_Chrome_Store_4.9.2.zip
+
+!dist/Moodle_Focus_4.10_Encrypted_Preview.zip

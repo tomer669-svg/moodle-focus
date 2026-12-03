@@ -416,3 +416,32 @@ test('an already-started delete does not report deletion for a different account
   assert.equal(h.profile('202').midanet.lessons.length, 0);
   assert.equal(h.messages.length, messagesBefore);
 });
+
+test('vault lock discards a timetable draft and prevents a late file read from restoring it', async () => {
+  const h = harness(), pending = deferred();
+  const read = h.upload('fictional.csv', () => pending.promise);
+  h.context.MFMidanetUI.hide();
+  h.state.account = null;
+  h.main.replaceChildren();
+  pending.resolve(bytes(rows([['א', 'טיוטה פיקטיבית שננעלה']])));
+  await read;
+  assert.equal(h.main.textContent, '');
+  assert.equal(h.writes.length, 0);
+  h.state.account = ACCOUNT; h.render();
+  assert.equal(h.label('טבלת מערכת השעות').value, '');
+  assert.equal(h.byClass('midanet-preview-row').length, 0);
+});
+
+test('a completed timetable save cannot repopulate UI state after the vault lock cleared it', async () => {
+  const h = harness(); h.paste(rows()); h.validDates();
+  const gate = h.delayNextWrite();
+  const save = h.submit();
+  for (let i = 0; i < 20 && !h.writes.length; i++) await flush();
+  assert.equal(h.writes.length, 1);
+  h.context.MFMidanetUI.hide();
+  h.state.account = null; h.state.study46 = null; h.main.replaceChildren();
+  gate.resolve(); await save;
+  assert.equal(h.state.study46, null);
+  assert.equal(h.main.textContent, '');
+  assert.equal(h.opened.length, 0);
+});

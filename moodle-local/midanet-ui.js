@@ -7,6 +7,14 @@ const account = () => /^\d{1,15}$/.test(String(state.account || '')) ? String(st
 const imported = () => S.forAccount(state.study46, state.account).midanet;
 let draft = null;
 let section = 'schedule';
+function hide() {
+  if (draft) {
+    invalidate(draft); draft.text = ''; draft.label = ''; draft.account = '';
+    draft.startDate = ''; draft.endDate = '';
+  }
+  draft = null;
+  globalThis.MFMidanetGradesUI?.hide();
+}
 try {
   const requested = new URLSearchParams(location.search).get('midanet');
   if (['schedule', 'grades', 'appearance'].includes(requested)) section = requested;
@@ -59,7 +67,7 @@ function open(requested = 'schedule') {
   if (globalThis.MF_DEMO || document.body.classList.contains('mf-workspace-page')) {
     go('midanet');
   } else {
-    (globalThis.MFPlatform || chrome).tabs.create({url: (globalThis.MFPlatform || chrome).runtime.getURL('workspace.html') + '?midanet=' + section});
+    globalThis.MFPlatform.tabs.create({url: globalThis.MFPlatform.runtime.getURL('workspace.html') + '?midanet=' + section});
   }
 }
 function renderHub() {
@@ -110,7 +118,7 @@ function summary() {
 }
 async function assertAccount(expected) {
   if (!expected) throw Error('חשבון Moodle עדיין לא זוהה. יש לזהות את החשבון ולטעון שוב את הטבלה לפני השמירה.');
-  const cache = (await (globalThis.MFPlatform || chrome).storage.local.get('mfPopupCache4')).mfPopupCache4;
+  const cache = (await globalThis.MFPlatform.storage.local.get('mfPopupCache4')).mfPopupCache4;
   if (!expected || account() !== expected || String(cache?.account || '') !== expected) {
     draft = null;
     throw Error('חשבון Moodle השתנה. פתח שוב את הייבוא ובדוק את התצוגה המקדימה עבור החשבון הנוכחי.');
@@ -144,7 +152,7 @@ function renderImport() {
     'סמן את המפגשים לשמירה. בדוח שבועי בחר גם סמסטרים וטווח; בדוח מתוארך התאריכים מגיעים מהקובץ.'].forEach(text => steps.append(nodes('li', '', text)));
   p.append(steps);
   const controls = nodes('div', 'quick');
-  if (!globalThis.MF_DEMO) controls.append(b('פתיחת מידע־נט', () => (globalThis.MFPlatform || chrome).tabs.create({url: portal})));
+  if (!globalThis.MF_DEMO) controls.append(b('פתיחת מידע־נט', () => globalThis.MFPlatform.tabs.create({url: portal})));
   controls.append(b('טען טבלת דוגמה', () => {
     invalidate(data);
     data.text = example();
@@ -160,7 +168,7 @@ function renderImport() {
     if (!globalThis.MF_DEMO) {
       const recovery = nodes('div', 'quick');
       recovery.append(b('פתיחת Moodle', async () => {
-        try {await (globalThis.MFPlatform || chrome).tabs.create({url: 'https://moodle.colman.ac.il/my/'});}
+        try {await globalThis.MFPlatform.tabs.create({url: 'https://moodle.colman.ac.il/my/'});}
         catch {status('לא ניתן לפתוח את Moodle כרגע. פתח את האתר הרשמי ונסה לזהות את החשבון מחדש.', 'warn');}
       }), b('זיהוי החשבון מחדש', async () => {
         try {await refresh(true);}
@@ -248,8 +256,9 @@ function renderImport() {
       if (!confirm('למחוק את מערכת השעות שיובאה ממידע־נט? השיעורים האישיים ונתוני Moodle יישארו.')) return;
       try {
         const key = data.account, revision = data.revision; await assertAccount(key);
-        state.study46 = await S.clearMidanet(key);
+        const next = await S.clearMidanet(key);
         if (draft !== data || account() !== key || data.revision !== revision) return;
+        state.study46 = next;
         draft = null; render();
         status('מערכת השעות המיובאת נמחקה.', 'good');
       } catch (err) { status(err.message || 'לא ניתן למחוק כרגע.', 'warn'); }
@@ -366,8 +375,9 @@ function drawPreview(host, data) {
       const value = {lessons, startDate, endDate, label:name.control.value};
       await assertAccount(data.account);
       if (draft !== data || data.preview !== result || data.revision !== revision) throw Error('הטבלה השתנתה. בדוק את התצוגה המקדימה לפני השמירה.');
-      state.study46 = await S.importMidanet(data.account, value);
+      const next = await S.importMidanet(data.account, value);
       if (draft !== data || account() !== data.account || data.revision !== revision || data.preview !== result) return;
+      state.study46 = next;
       draft = null;
       goToCalendar(globalThis.MFStudyUI46.nextImportedDate() || firstDay(value));
       status('נשמרו ' + lessons.length + (dated ? ' מפגשים' : ' שיעורים') + ' ממידע־נט. מוצג כעת היומן עם מערכת השעות המיובאת.', 'good');
@@ -376,5 +386,5 @@ function drawPreview(host, data) {
   refreshCount(); p.append(form); host.append(p);
 }
 
-globalThis.MFMidanetUI = {open, render: renderHub, lessonRow, summary, example};
+globalThis.MFMidanetUI = {open, render: renderHub, lessonRow, summary, example, hide};
 })();
