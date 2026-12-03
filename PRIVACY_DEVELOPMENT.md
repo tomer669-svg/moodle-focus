@@ -1,5 +1,7 @@
 # Development 4.9.1 — Mida-net center
 
+> Historical development-policy record. For the consolidated policy describing the 4.9.2 candidate, including local imports, retention and unencrypted storage/backups, read [PRIVACY_STORE.md](PRIVACY_STORE.md). Preparing that candidate does not mean it has been submitted or approved.
+
 Updated: 2 December 2026.
 
 This feature branch builds on the Moodle Focus 4.7 [privacy policy](PRIVACY_STORE.md). It adds user-initiated local timetable and grade imports and an optional appearance feature for the Mida-net website. It has not been submitted as a new Chrome Web Store version. The store package and its existing privacy policy remain unchanged.

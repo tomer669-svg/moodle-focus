@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the development ZIP from runtime source files, without personal data."""
+"""Build the store submission ZIP from runtime source files, without personal data."""
 import hashlib
 import json
 from pathlib import Path
@@ -8,7 +8,7 @@ import zipfile
 root = Path(__file__).resolve().parents[1]
 source = root / 'moodle-local'
 manifest = json.loads((source / 'manifest.json').read_text())
-if manifest['version'] != '0.4.9.2':
+if manifest['version'] != '0.4.9.2' or manifest.get('version_name') != '4.9.2':
     raise SystemExit('Update the package version/name before building another version.')
 files = sorted(p for p in source.rglob('*') if p.is_file() and
                (p.suffix in {'.js', '.html', '.css', '.json'} or p.parent.name == 'icons' and p.suffix == '.png'))
@@ -20,7 +20,7 @@ refs.extend(manifest['icons'].values())
 for ref in refs:
     if (source / ref) not in files:
         raise SystemExit(f'Missing packaged manifest reference: {ref}')
-output = root / 'dist' / 'Moodle_Focus_4.9.2_Development.zip'
+output = root / 'dist' / 'Moodle_Focus_Chrome_Store_4.9.2.zip'
 output.parent.mkdir(exist_ok=True)
 with zipfile.ZipFile(output, 'w', compression=zipfile.ZIP_STORED) as archive:
     for path in files:

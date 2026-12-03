@@ -1,14 +1,24 @@
 # Moodle Focus packages
 
+## Store candidate 4.9.2 — not submitted
+
+`Moodle_Focus_Chrome_Store_4.9.2.zip` is a complete store candidate built on development commit `228e8a7401b478004e8eedc314df3eab4c04afb7`. It contains 35 runtime files, 329,492 bytes.
+
+SHA-256: `1f544c9d4fdd38fd840da7bd8ccfa23525fda80f098bf3ae3410ba088d12fd33`.
+
+All 22 JavaScript files match the user-confirmed development version exactly. Only the manifest description/version name and footer labels in popup, workspace and demo differ. Permissions are unchanged from development 4.9.2. Source-to-ZIP, CRC, complete file-list and 51 HTML asset-reference checks passed. Build command on this release branch: `python3 scripts/package-extension.py`.
+
+This candidate has **not** been uploaded or submitted. Local user data and JSON backups are unencrypted by the extension; the at-rest requirement in Chrome's User Data FAQ is recorded as unresolved. See [preparation record](../docs/store-release-4.9.2.md), [draft submission fields](../docs/store-submission-4.9.2.md) and [accurate privacy policy](../PRIVACY_STORE.md). Do not interpret a package filename as approval or as a readiness certification.
+
 ## Development 4.9.2
 
-`Moodle_Focus_4.9.2_Development.zip` is a complete unpacked development build with `manifest.json` and `popup.html` at its root. It contains 35 runtime files (329,534 bytes). Git blob: `4a038dd96a7acdbbb068bb705770f63fe407d51b`. Source branch: `feature/midanet-schedule-import`; build command: `python3 scripts/package-extension.py`.
+`Moodle_Focus_4.9.2_Development.zip` is a complete unpacked development build with `manifest.json` and `popup.html` at its root. It contains 35 runtime files (329,534 bytes). Git blob: `4a038dd96a7acdbbb068bb705770f63fe407d51b`. Source branch: `feature/midanet-schedule-import`; its original packaging script and source are retained at commit `228e8a7401b478004e8eedc314df3eab4c04afb7`.
 
-This build preserves the real Moodle navbar on dashboard and course pages, reserves its measured space above Focus, and keeps standard Boost message/notification/dialog layers above the Focus panel. Native nodes, unread badges, click handlers and message state remain owned by Moodle. Actual Colman theme layout and keyboard interaction still need browser validation.
+This build preserves the real Moodle navbar on dashboard and course pages, reserves its measured space above Focus, and keeps standard Boost message/notification/dialog layers above the Focus panel. Native nodes, unread badges, click handlers and message state remain owned by Moodle. On 3 December the user reported that 4.9.2 works in their Chrome. This is a general user confirmation, not a recorded assertion that every layout or keyboard interaction was tested.
 
 The reported `ERR_FILE_NOT_FOUND` popup was not found to be a defect in the 4.9.1 package: its root-level popup and all linked assets were present. Restore all extracted files into the SAME directory used by the existing unpacked installation, reload the extension, then refresh Moodle. Keep `manifest.json` and `popup.html` directly beside each other. There is no need to uninstall or create a second installation to apply this update.
 
-See [toolbar and recovery instructions](../docs/moodle-native-ui.md) and [the validation record](../docs/validation-4.9.2.md). Nine focused checks passed; the full Node regression rerun was interrupted by an execution-environment outage. The final package was recovered from immutable source, uses deterministic ZIP_STORED encoding, and passed content/CRC/header checks. It has not been submitted to Chrome Web Store.
+See [toolbar and recovery instructions](../docs/moodle-native-ui.md) and [the validation record](../docs/validation-4.9.2.md). The first full Node rerun was interrupted by an execution-environment outage. After recovery, all 178 Node tests passed on the immutable development commit; no tests failed or were skipped. The final package was recovered from immutable source, uses deterministic ZIP_STORED encoding, and passed content/CRC/header checks. It has not been submitted to Chrome Web Store.
 
 The Mida-net timetable, account-identification, grade-import and optional appearance features are retained from 4.9.1. Original grade-export compatibility and native Mida-net appearance remain pending user-side verification.
 
@@ -25,4 +35,4 @@ The Mida-net timetable, account-identification, grade-import and optional appear
 
 SHA-256: `357a4d65e0257ba52fe3b3ee7dde453b7f89a38863eccbea8622a03654fd2e4c`.
 
-The user reported submitting this package for review. Approval and public availability have not been independently confirmed. Store-native updates are used; the external GitHub checker is absent.
+The user screenshot supplied on 3 December shows version 0.4.7 as Ready to publish, retained until 31 December 2026. That is staged approval for 4.7; public availability is not established. The existing item has not been changed during 4.9.2 preparation. Store-native updates are used; the external GitHub checker is absent.

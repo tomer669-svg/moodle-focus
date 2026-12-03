@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Moodle Focus – Colman",
   "version": "0.4.9.2",
-  "description": "Personal Moodle dashboard, course navigation and popup for Colman.",
+  "description": "Organize Colman Moodle courses, tasks and study materials, with local Mida-net timetable and grade imports.",
   "content_scripts": [
     {
       "matches": [
@@ -76,5 +76,5 @@
   "optional_host_permissions": [
     "https://wwwi.colman.ac.il/*"
   ],
-  "version_name": "4.9.2 development · Native Moodle toolbar"
+  "version_name": "4.9.2"
 }

@@ -1,0 +1,28 @@
+{
+  "date": "2026-12-03",
+  "base_commit": "228e8a7401b478004e8eedc314df3eab4c04afb7",
+  "archive": "dist/Moodle_Focus_Chrome_Store_4.9.2.zip",
+  "bytes": 329492,
+  "sha256": "1f544c9d4fdd38fd840da7bd8ccfa23525fda80f098bf3ae3410ba088d12fd33",
+  "runtime_files": 35,
+  "source_and_archive_equal": true,
+  "crc": "passed",
+  "html_asset_references_checked": 51,
+  "identical_to_verified_development": 31,
+  "changed_runtime_files": [
+    "demo.html",
+    "manifest.json",
+    "popup.html",
+    "workspace.html"
+  ],
+  "manifest_changed_fields": [
+    "description",
+    "version_name"
+  ],
+  "javascript_files_unchanged": 22,
+  "no_added_permissions": true,
+  "user_browser_confirmation": "general reported working; no per-feature claim",
+  "store_uploaded": false,
+  "store_review_submitted": false,
+  "unresolved": "Local user data and backups lack extension-level at-rest encryption."
+}
